@@ -33,11 +33,51 @@ html[data-skin="folio"] body {
 }
 html[data-skin="folio"] ::selection { background: var(--f-hl); }
 
-/* A palette or theme change glides every colour at once. */
+/* A palette or theme change glides the palette itself. The tokens are
+   registered colours and only the root transitions them, so every surface,
+   line and word is a function of the same moving values and lands on the
+   same frame. (A colour transition on every element made inherited text
+   chase its parent's moving colour, level by level: a heading eight levels
+   deep held the old palette for the whole glide and finished ~0.9s late.)
+   Meanwhile the elements keep their own movements (a theme thumb still
+   slides) but not their colour transitions, which would chase again. */
+@property --f-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-side { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-surface { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-sunken { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-line { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-line2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-text { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-muted { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-onInk { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-accent { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-inkMuted { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-inkLine { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-inkChip { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-tickOff { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-accentOnInk { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-cellFill { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-cellClear { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-mark2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-mark3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-flash { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-sel { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-plane { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-inkSoft { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-inkSofter { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-inkMark3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-hl { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --f-dim { syntax: "<color>"; inherits: true; initial-value: transparent; }
+html.f-recolor {
+  transition-property: --f-bg, --f-side, --f-surface, --f-sunken, --f-line, --f-line2, --f-text, --f-muted, --f-ink, --f-onInk, --f-accent, --f-inkMuted, --f-inkLine, --f-inkChip, --f-tickOff, --f-accentOnInk, --f-cellFill, --f-cellClear, --f-mark2, --f-mark3, --f-flash, --f-sel, --f-plane, --f-inkSoft, --f-inkSofter, --f-inkMark3, --f-hl, --f-dim;
+  transition-duration: 520ms;
+  transition-timing-function: ease;
+}
 html.f-recolor *,
 html.f-recolor *::before,
 html.f-recolor *::after {
-  transition: background-color 520ms ease, color 520ms ease, border-color 520ms ease, box-shadow 520ms ease, fill 520ms ease, stroke 520ms ease !important;
+  transition-property: transform, translate, scale, rotate, opacity, left, top, right, bottom, width, height, margin, padding, grid-template-rows !important;
 }
 
 /* ---------- base pieces ---------- */

@@ -105,8 +105,10 @@ export function applySkin(): void {
     style.setProperty(`--f-${name}`, value);
     appliedKeys.push(`--f-${name}`);
   }
+  // The classic names point at the Folio tokens rather than copying them,
+  // so the legacy sections glide with the palette too (folio.css).
   for (const [name, token] of Object.entries(CLASSIC_MAP)) {
-    style.setProperty(name, tokens[token]);
+    style.setProperty(name, `var(--f-${token})`);
     appliedKeys.push(name);
   }
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {

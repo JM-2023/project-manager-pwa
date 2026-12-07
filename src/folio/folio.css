@@ -220,9 +220,13 @@ html[data-skin="folio"] .f-app--phone .f-page.page-content { gap: 16px; }
 .f-nav__pill { position: absolute; left: 0; top: 0; width: 100%; border-radius: 12px; background: var(--f-ink); will-change: transform; pointer-events: none; }
 .f-nav__item {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  /* A one-row grid, not flex: the label and its count share a baseline
+     (sans word, serif number) while the row itself stays centred. */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  align-content: center;
+  column-gap: 12px;
   width: 100%;
   padding: 0 14px;
   box-sizing: border-box;
@@ -235,8 +239,8 @@ html[data-skin="folio"] .f-app--phone .f-page.page-content { gap: 16px; }
 .f-nav__item[aria-current="page"] { color: var(--f-onInk); font-weight: 600; }
 .f-nav__item:not([aria-current="page"]):hover { color: var(--f-text); }
 .f-nav__item:focus-visible { outline: 2px solid var(--f-accent); outline-offset: 2px; }
-.f-nav__icon { flex: none; width: 26px; height: 26px; margin: -2px; }
-.f-nav__label { flex: 1; text-align: left; }
+.f-nav__icon { align-self: center; width: 26px; height: 26px; margin: -2px; }
+.f-nav__label { min-width: 0; text-align: left; }
 .f-nav__count { font-size: 12.5px; opacity: .7; }
 
 /* ---------- status line (only when something needs a look) ---------- */
@@ -278,18 +282,25 @@ button.f-status:hover { background: var(--f-sunken); }
 
 /* ---------- odometer ---------- */
 
-.f-odo { display: inline-flex; vertical-align: top; line-height: inherit; }
+/* The number sits on the text baseline like plain digits: .f-odo is an
+   inline-block whose own 1.1em line (same font) puts its baseline exactly
+   where each wheel draws its digit. Each wheel's window is 1.6em tall but
+   pulled back to the 1.1em line by negative margins, so the fades live in
+   the extra .25em above and below: a resting digit is never touched by
+   them, a rolling one fades in and out. Keep the step (1.6em) in step with
+   Odometer.tsx. */
+.f-odo { display: inline-block; vertical-align: baseline; line-height: 1.1em; white-space: nowrap; }
 .f-win {
   display: inline-block;
   overflow: hidden;
-  height: 1.1em;
-  line-height: 1.1em;
+  height: 1.6em;
+  margin: -.25em 0;
   width: .6em;
   vertical-align: top;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18%, #000 82%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 18%, #000 82%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 .25em, #000 calc(100% - .25em), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 .25em, #000 calc(100% - .25em), transparent 100%);
 }
-.f-col { display: block; white-space: pre; text-align: center; line-height: 1.1em; will-change: transform; }
+.f-col { display: block; white-space: pre; text-align: center; line-height: 1.6em; will-change: transform; }
 
 /* ---------- header (every page) ---------- */
 
@@ -309,7 +320,8 @@ button.f-status:hover { background: var(--f-sunken); }
 
 .f-seg { position: relative; display: grid; padding: 4px; border-radius: 8px; background: var(--f-sunken); flex: none; }
 .f-seg__thumb { position: absolute; left: 4px; top: 4px; bottom: 4px; border-radius: 4px; background: var(--f-surface); transition: transform 420ms var(--f-spring); pointer-events: none; }
-.f-seg > button { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; font-size: 13px; color: var(--f-muted); white-space: nowrap; transition: color .25s; }
+/* Grid so a label and its count share a baseline yet sit centred. */
+.f-seg > button { position: relative; display: grid; grid-auto-flow: column; align-items: baseline; align-content: center; justify-content: center; column-gap: 6px; height: 28px; padding: 0 10px; font-size: 13px; color: var(--f-muted); white-space: nowrap; transition: color .25s; }
 .f-seg > button[aria-checked="true"] { color: var(--f-text); font-weight: 600; }
 .f-seg__n { display: inline-flex; font-weight: 400; color: var(--f-muted); }
 .f-boldsafe { display: inline-grid; justify-items: center; }

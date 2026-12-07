@@ -10,6 +10,8 @@ import { useLayoutEffect, useReducer, useRef } from "react";
 const STRIP = Array.from({ length: 60 }, (_, i) => i % 10).join("\n");
 const ROLL = 640;
 const STAGGER = 45;
+/** Height of one digit on the strip, in em; matches .f-col's line-height. */
+const STEP = 1.6;
 
 function digitsOf(value: number, n: number): number[] {
   let s = String(Math.max(0, Math.round(value)));
@@ -114,7 +116,7 @@ export function Odometer({
             <span
               className="f-col"
               style={{
-                transform: `translateY(${(-p * 1.1).toFixed(3)}em)`,
+                transform: `translateY(${(-p * STEP).toFixed(3)}em)`,
                 transition: state.anim ? `transform ${ROLL}ms cubic-bezier(.22,1,.36,1) ${start}ms` : "none"
               }}
             >

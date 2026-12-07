@@ -324,7 +324,7 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
         </section>
 
         {wide ? (
-          <section className="f-card f-week" aria-label={f.today.last7}>
+          <section className="f-week" aria-label={f.today.last7}>
             <div className="f-week__head">
               <span className="f-h3">{f.today.last7}</span>
               <span className="f-muted f-small">{f.today.last7Sub}</span>

@@ -88,13 +88,15 @@ export function landIn(el: Element | null, index = 0) {
 }
 
 /* ---------- a selection that lifts off, drifts and settles ----------
- * The highlight on a list gathers into a soft glow at the centre of the
- * row it leaves, drifts to the picked row, then spreads out to fill it.
- * `slab` carries only the vertical position (its centre); `blob` is the
- * shape inside it, centred on that point; `glow` brightens it in flight. */
+ * A selection highlight gathers into a soft glow at the centre of the item
+ * it leaves, drifts to the picked item, then spreads out to fill it. `slab`
+ * is a zero-size point carrying the centre (translate); `blob` is the shape,
+ * centred on that point; `glow` brightens it in flight. Works for lists
+ * (straight down) and grids (any direction). */
 
-export interface GlideFrom {
-  /** Centre of the highlight, from the top of the list. */
+export interface GlideBox {
+  /** Centre of the highlight in the container's coordinates. */
+  cx: number;
   cy: number;
   width: number;
   height: number;
@@ -105,26 +107,36 @@ const SPREAD_MS = 360;
 
 export function glideSelection(
   parts: { slab: HTMLElement; blob: HTMLElement; glow: HTMLElement | null },
-  from: GlideFrom,
-  to: GlideFrom
+  from: GlideBox,
+  to: GlideBox
 ): Animation[] {
   const { slab, blob, glow } = parts;
-  if (prefersReducedMotion()) return [];
-  const dist = Math.abs(to.cy - from.cy);
+  if (prefersReducedMotion() || typeof blob.animate !== "function") return [];
+  const dx = to.cx - from.cx;
+  const dy = to.cy - from.cy;
+  const dist = Math.hypot(dx, dy);
+  const across = Math.abs(dx) > Math.abs(dy);
   // A glow already in flight (a second pick mid-way) skips the gather.
-  const gathered = from.width < to.width * 0.6;
+  const gathered = from.width * from.height < to.width * to.height * 0.45;
   const G = gathered ? 0 : GATHER_MS;
-  const T = Math.round(Math.min(440, Math.max(200, 150 + dist * 0.75)));
+  const T = Math.round(Math.min(460, Math.max(200, 150 + dist * 0.75)));
   const S = SPREAD_MS;
   const total = G + T + S;
   const at = (ms: number) => ms / total;
 
-  const bh = Math.round(to.height * 0.8);
-  const bw = Math.round(Math.min(bh * 1.7, to.width * 0.42));
+  // A list row gathers into a lozenge; a grid cell into a round light.
+  const grid = Math.abs(dx) > 1;
+  const bh = Math.round(grid ? Math.min(to.width, to.height) * 0.62 : to.height * 0.8);
+  const bw = Math.round(grid ? bh : Math.min(bh * 1.7, to.width * 0.42));
+  const radius = getComputedStyle(blob).borderRadius || "12px";
   // Stretched along the way it moves, thinner across.
-  const stretch = dist > to.height * 0.6 ? 1.32 : 1.08;
-  const full = (w: number, h: number) => ({ width: `${w}px`, height: `${h}px`, borderRadius: "4px", filter: "blur(0px)" });
-  const ball = (k = 1) => ({ width: `${Math.round(bw / Math.sqrt(k))}px`, height: `${Math.round(bh * k)}px`, borderRadius: "50%", filter: "blur(9px)" });
+  const span = across ? to.width : to.height;
+  const stretch = dist > span * 0.6 ? 1.32 : 1.08;
+  const full = (w: number, h: number) => ({ width: `${w}px`, height: `${h}px`, borderRadius: radius, filter: "blur(0px)" });
+  const ball = (k = 1) =>
+    across
+      ? { width: `${Math.round(bw * k)}px`, height: `${Math.round(bh / Math.sqrt(k))}px`, borderRadius: "50%", filter: "blur(9px)" }
+      : { width: `${Math.round(bw / Math.sqrt(k))}px`, height: `${Math.round(bh * k)}px`, borderRadius: "50%", filter: "blur(9px)" };
 
   const shape: Keyframe[] = gathered
     ? [
@@ -140,11 +152,12 @@ export function glideSelection(
         { offset: at(G + T), ...ball(), easing: "cubic-bezier(.2,1.1,.32,1)" },
         { offset: 1, ...full(to.width, to.height) }
       ];
+  const pt = (b: GlideBox) => `translate(${b.cx}px, ${b.cy}px)`;
   const move: Keyframe[] = [
-    { offset: 0, transform: `translateY(${from.cy}px)` },
-    { offset: at(G), transform: `translateY(${from.cy}px)`, easing: "cubic-bezier(.45,0,.2,1)" },
-    { offset: at(G + T), transform: `translateY(${to.cy}px)` },
-    { offset: 1, transform: `translateY(${to.cy}px)` }
+    { offset: 0, transform: pt(from) },
+    { offset: at(G), transform: pt(from), easing: "cubic-bezier(.45,0,.2,1)" },
+    { offset: at(G + T), transform: pt(to) },
+    { offset: 1, transform: pt(to) }
   ];
   const runs = [slab.animate(move, { duration: total }), blob.animate(shape, { duration: total })];
   if (glow) {

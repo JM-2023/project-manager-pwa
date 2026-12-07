@@ -212,7 +212,7 @@ function Group({
   ];
 
   return (
-    <section className="f-card f-igroup f-land" aria-label={group.name}>
+    <section className="f-igroup f-land" aria-label={group.name}>
       <div className="f-igroup__head">
         <input
           ref={nameRef}

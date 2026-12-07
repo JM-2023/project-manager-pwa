@@ -32,6 +32,7 @@ import { Odometer } from "./Odometer";
 import { ImpLabel, Mark, MiniCells, type MarkKind } from "./progressParts";
 import { useFolioStrings } from "./strings";
 import { isoWeek } from "./TodayPage";
+import { boxOf, useSelectionGlide } from "./useSelectionGlide";
 
 type View = "week" | "month" | "year";
 type Metric = "weighted" | "done";
@@ -46,8 +47,9 @@ function readView(): View {
   }
 }
 
+// Days sit on the page itself; a recorded day becomes a plane that deepens with its value.
 const heat = (v: number, has: boolean) =>
-  has ? `color-mix(in srgb, var(--f-ink) ${(2.5 + v * 0.075).toFixed(2)}%, var(--f-surface))` : "transparent";
+  has ? `color-mix(in srgb, var(--f-ink) ${(3 + v * 0.075).toFixed(2)}%, var(--f-plane))` : "transparent";
 
 function microTicks(v: number, n: number, tall: number, on: boolean) {
   const filled = Math.round(v / (100 / n));
@@ -260,6 +262,22 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
 
   const weekdays = wide ? f.calendar.weekdaysLong : f.calendar.weekdays;
 
+  // The chosen day's ring moves like a light from day to day; a new period
+  // brings it in with the grid instead.
+  const gridRef = useRef<HTMLElement | null>(null);
+  const glide = useSelectionGlide(
+    view === "year" ? null : sel,
+    () => (view === "year" ? null : boxOf(gridRef.current?.querySelector<HTMLElement>(`[data-day="${sel}"]`))),
+    `${view}:${range.start}`
+  );
+  const dayRing = (
+    <span ref={glide.slabRef} className="f-glide f-glide--ring" aria-hidden="true">
+      <span ref={glide.blobRef} className="f-glide__blob">
+        <span ref={glide.glowRef} className="f-glide__glow" />
+      </span>
+    </span>
+  );
+
   return (
     <main className="page-content f-page f-calendar" onKeyDown={onKeyDown}>
       <header className="f-head">
@@ -313,7 +331,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
       <div className="f-calendar__layout">
         <div className="f-calendar__main">
           {view === "month" ? (
-            <section className="f-card f-month" aria-label={f.calendar.views.month}>
+            <section className="f-month" aria-label={f.calendar.views.month}>
               <div className="f-month__head" aria-hidden="true">
                 {weekdays.map((w, i) => (
                   <span key={w} style={{ color: i >= 5 ? "var(--f-muted)" : undefined }}>
@@ -321,7 +339,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                   </span>
                 ))}
               </div>
-              <div className="f-month__grid" style={swapStyle} key={`m${range.start}`}>
+              <div ref={(el) => { gridRef.current = el; }} className="f-month__grid" style={swapStyle} key={`m${range.start}`}>
                 {monthGridWeeks(anchor)
                   .flat()
                   .map(({ date, inMonth }, ci) => {
@@ -345,7 +363,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                         onClick={() => clickDay(date)}
                         style={{ background: inMonth ? heat(v, has) : "transparent", transitionDelay: `${wave}ms, 0ms` }}
                       >
-                        <span className="f-dcell__ring" aria-hidden="true" style={{ opacity: isS ? 1 : 0 }} />
+                        <span className="f-dcell__ring" aria-hidden="true" />
                         <span className="f-dcell__top">
                           <span
                             className="f-num f-dcell__d"
@@ -381,12 +399,13 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                       </button>
                     );
                   })}
+                {dayRing}
               </div>
             </section>
           ) : null}
 
           {view === "week" ? (
-            <section className="f-card f-wcols" aria-label={f.calendar.views.week} key={`w${range.start}`} style={swapStyle}>
+            <section ref={gridRef} className="f-wcols" aria-label={f.calendar.views.week} key={`w${range.start}`} style={swapStyle}>
               {eachDayInRange(range.start, range.end).map((date, i) => {
                 const list = dayList(date);
                 const s = dayStats(date);
@@ -405,7 +424,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                     onClick={() => clickDay(date)}
                     style={{ background: heat(v, has) }}
                   >
-                    <span className="f-dcell__ring" aria-hidden="true" style={{ opacity: isS ? 1 : 0 }} />
+                    <span className="f-dcell__ring" aria-hidden="true" />
                     <span className="f-wcol__top">
                       <span className="f-small f-muted">{weekdays[i]}</span>
                       <span
@@ -438,6 +457,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                   </button>
                 );
               })}
+              {dayRing}
             </section>
           ) : null}
 
@@ -452,7 +472,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                 const isCur = m0.slice(0, 7) === today.slice(0, 7);
                 const lead = (new Date(`${m0}T00:00:00`).getDay() + 6) % 7;
                 return (
-                  <div key={m0} className="f-card f-ymonth" style={{ boxShadow: `0 0 0 1px ${isCur ? "var(--f-line2)" : "var(--f-line)"}` }}>
+                  <div key={m0} className={`f-ymonth${isCur ? " is-current" : ""}`}>
                     <button
                       type="button"
                       className="f-btn f-ymonth__head"
@@ -485,7 +505,9 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                             aria-label={`${md(d)}${rec ? ` ${dv}%` : ""}`}
                             onClick={() => clickDay(d)}
                             style={{
-                              background: rec ? `color-mix(in srgb, var(--f-ink) ${Math.round(12 + dv * 0.88)}%, var(--f-surface))` : "var(--f-sunken)",
+                              // Ink over whatever is behind, so empty days still show on the
+                              // current month's plane.
+                              background: `color-mix(in srgb, var(--f-ink) ${rec ? Math.round(12 + dv * 0.88) : 6}%, transparent)`,
                               boxShadow: isS ? "inset 0 0 0 1.5px var(--f-accent)" : d === today ? "inset 0 0 0 1.5px var(--f-ink)" : "none",
                               opacity: d > today ? 0.5 : 1
                             }}
@@ -500,7 +522,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
           ) : null}
 
           <div className="f-logs">
-            <section className="f-card f-log" aria-label={f.calendar.outputs[view]}>
+            <section className="f-log" aria-label={f.calendar.outputs[view]}>
               <div className="f-log__head">
                 <span className="f-h3">{f.calendar.outputs[view]}</span>
                 <span className="f-num f-small f-muted">{outputs.length}</span>
@@ -516,7 +538,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
               ))}
               {outputs.length === 0 ? <span className="f-log__empty">{f.calendar.outputsEmpty}</span> : null}
             </section>
-            <section className="f-card f-log" aria-label={f.calendar.blockers}>
+            <section className="f-log" aria-label={f.calendar.blockers}>
               <div className="f-log__head">
                 <span className="f-h3">{f.calendar.blockers}</span>
                 <span className="f-num f-small f-muted">{blockers.length}</span>
@@ -539,7 +561,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
         </div>
 
         <aside className="f-calendar__aside" aria-label={sumLabel}>
-          <section className="f-card f-csum">
+          <section className="f-csum f-inkzone">
             <div className="f-csum__head">
               <span className="f-eyebrow">{sumLabel}</span>
               <span className="f-small f-muted">{rangeText}</span>
@@ -572,7 +594,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                   <span className="f-num">
                     <Odometer value={activeDays.length} digits={1} />
                   </span>
-                  <span className="f-muted"> {f.calendar.days}</span>
+                  <span className="f-muted"> {f.calendar.days(activeDays.length)}</span>
                 </span>
               </div>
               <div>
@@ -596,7 +618,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                   </span>
                   <span className="f-muted">
                     {" "}
-                    {f.calendar.days} · {lang === "zh" ? "最长" : "best"} {streak.longest}
+                    {f.calendar.days(streak.cur)} · {lang === "zh" ? "最长" : "best"} {streak.longest}
                   </span>
                 </span>
               </div>
@@ -640,7 +662,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
             ) : null}
           </section>
 
-          <section className="f-card f-cday" aria-label={md(sel)}>
+          <section className="f-cday" aria-label={md(sel)}>
             <div className="f-cday__head" key={`h${dswap}`}>
               <span className="f-cday__title">
                 <span className="f-h3">{md(sel)}</span>

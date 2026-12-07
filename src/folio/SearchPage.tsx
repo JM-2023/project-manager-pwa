@@ -20,6 +20,7 @@ import { Odometer } from "./Odometer";
 import { Cells, ImpLabel, Mark, MiniCells, useProgressChange, type MarkKind } from "./progressParts";
 import { useFolioStrings } from "./strings";
 import { copyInput, progressChanges, rememberOpenProgress, taskDay } from "./taskOps";
+import { boxOf, useSelectionGlide } from "./useSelectionGlide";
 
 type Scope = "tasks" | "ideas";
 type Sort = "relevance" | "recent";
@@ -146,12 +147,15 @@ function TaskPreview({
     [f.row.notes, task.notes ?? "", false]
   ];
   return (
-    <section className="f-card f-preview" key={task.id}>
+    <section className="f-preview" key={task.id}>
       <div className="f-preview__meta f-land">
         <Mark kind={mark} />
         <span>{projectName}</span>
         <span aria-hidden="true">·</span>
         <span>{formatDayLabel(taskDay(task), lang)}</span>
+        <button type="button" className="f-btn f-ib f-press f-preview__del" aria-label={f.row.delete} title={f.row.delete} onClick={onDelete}>
+          <Icon name="trash" size={16} />
+        </button>
       </div>
       <span className="f-preview__title f-land" style={{ animationDelay: "30ms" }}>
         <Hl text={task.title || f.untitled} q={q} />
@@ -193,10 +197,6 @@ function TaskPreview({
         <button type="button" className="f-btn f-ob f-press" onClick={onCopy}>
           {f.search.copyToday}
         </button>
-        <span className="f-flex" />
-        <button type="button" className="f-btn f-ib f-press f-accent" aria-label={f.row.delete} title={f.row.delete} onClick={onDelete}>
-          <Icon name="trash" size={16} />
-        </button>
       </div>
     </section>
   );
@@ -205,7 +205,7 @@ function TaskPreview({
 function IdeaPreview({ idea, q, group, onOpen }: { idea: NextIdea; q: string; group: string; onOpen: () => void }) {
   const { f } = useFolioStrings();
   return (
-    <section className="f-card f-preview" key={idea.id}>
+    <section className="f-preview" key={idea.id}>
       <div className="f-preview__meta f-land">
         <span>{group}</span>
       </div>
@@ -314,6 +314,13 @@ export function FolioSearch(props: TaskPageProps & { onOpenDay: (date: string) =
   // The selection follows the results: the first one when the old one drops out.
   const sel = hits.find((h) => h.id === selId) ?? (wide ? hits[0] : undefined) ?? null;
   const selIndex = sel ? shown.findIndex((h) => h.id === sel.id) : -1;
+  // On a wide screen the picked result carries the light; a new query or
+  // filter brings it in with the list instead of sending it across.
+  const glide = useSelectionGlide(
+    wide && selIndex >= 0 && sel ? sel.id : null,
+    () => (wide && selIndex >= 0 ? boxOf(listRef.current?.querySelector<HTMLElement>('.f-res[aria-current="true"]')) : null),
+    `${scope}|${q}|${filters.projectId}|${filters.status}|${filters.priority}|${groupId}|${sort}`
+  );
 
   /* ---------- rail counts (over the query's matches) ---------- */
 
@@ -433,12 +440,12 @@ export function FolioSearch(props: TaskPageProps & { onOpenDay: (date: string) =
     );
 
   const results = (
-    <div className="f-card f-results" ref={listRef}>
-      <span
-        className="f-results__slab"
-        aria-hidden="true"
-        style={{ transform: `translateY(${Math.max(0, selIndex) * 84}px)`, opacity: wide && selIndex >= 0 ? 1 : 0 }}
-      />
+    <div className="f-results" ref={listRef}>
+      <span ref={glide.slabRef} className="f-glide" aria-hidden="true">
+        <span ref={glide.blobRef} className="f-glide__blob">
+          <span ref={glide.glowRef} className="f-glide__glow" />
+        </span>
+      </span>
       {shown.map((hit) => {
         const on = sel?.id === hit.id;
         const snippet =

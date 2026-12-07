@@ -130,7 +130,7 @@ const zh = {
     pt: "点",
     best: "最佳一天",
     activeDays: "活跃天数",
-    days: "天",
+    days: (_n: number) => "天",
     streak: "连续推进",
     mix: "重要度分布",
     projects: "项目投入",
@@ -258,7 +258,7 @@ const zh = {
 export type FolioStrings = typeof zh;
 
 const en: FolioStrings = {
-  appName: "Projects",
+  appName: "Project Manager",
   nav: { today: "Today", projects: "Projects", calendar: "Calendar", next: "Ideas", search: "Search", settings: "Settings" },
   openSidebar: "Open Sidebar",
   closeSidebar: "Close Sidebar",
@@ -381,7 +381,7 @@ const en: FolioStrings = {
     pt: "pt",
     best: "Best Day",
     activeDays: "Active Days",
-    days: "days",
+    days: (n) => (n === 1 ? "day" : "days"),
     streak: "Current Streak",
     mix: "Importance Mix",
     projects: "Project Focus",

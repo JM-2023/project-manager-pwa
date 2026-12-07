@@ -16,11 +16,12 @@ import type { TaskPageProps } from "../pages/pageProps";
 import { useFolio } from "./context";
 import { Fold, Menu, UnderlineRadio, type MenuItem } from "./controls";
 import { Icon } from "./Icon";
-import { glideSelection, landIn } from "./motion";
+import { landIn } from "./motion";
 import { Odometer } from "./Odometer";
 import { Mark, type MarkKind } from "./progressParts";
 import { LightRuler, TickStrip } from "./Ruler";
 import { useFolioStrings } from "./strings";
+import { boxOf, useSelectionGlide } from "./useSelectionGlide";
 import { GroupedTaskList, useRowController, type TaskGroup } from "./TaskList";
 import { copyInput, shiftedDay } from "./taskOps";
 import type { RowContext } from "./TaskRow";
@@ -121,36 +122,10 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     ...projects.map((p) => ({ id: p.id, name: p.name, mark: marks.get(p.id) ?? ("ink" as MarkKind), s: sumOf(byProject.get(p.id) ?? []) })),
     { id: NO_PROJECT_FILTER, name: f.noProject, mark: "none" as MarkKind, s: sumOf(byProject.get(NO_PROJECT_FILTER) ?? []) }
   ];
-  const selIndex = Math.max(0, listRows.findIndex((row) => row.id === sel));
   const rowH = wide ? 64 : 56;
-  // The highlight sits 4px inside its row (4px corners inside the card's 8).
-  const SLAB_INSET = 4;
-  const slabRef = useRef<HTMLSpanElement | null>(null);
-  const blobRef = useRef<HTMLSpanElement | null>(null);
-  const glowRef = useRef<HTMLSpanElement | null>(null);
-  const glide = useRef<Animation[]>([]);
-  const shownIndex = useRef(selIndex);
   // A new pick lifts the highlight off the old row and settles it on the new one.
-  useLayoutEffect(() => {
-    const prev = shownIndex.current;
-    shownIndex.current = selIndex;
-    const slab = slabRef.current;
-    const blob = blobRef.current;
-    if (prev === selIndex || !slab || !blob) return;
-    const width = slab.clientWidth - SLAB_INSET * 2;
-    const height = rowH - SLAB_INSET * 2;
-    let from = { cy: prev * rowH + rowH / 2, width, height };
-    const inFlight = glide.current.some((run) => run.playState === "running");
-    if (inFlight) {
-      // Start from wherever the glow is right now.
-      const matrix = new DOMMatrixReadOnly(getComputedStyle(slab).transform);
-      const box = blob.getBoundingClientRect();
-      from = { cy: matrix.m42, width: box.width, height: box.height };
-    }
-    glide.current.forEach((run) => run.cancel());
-    glide.current = glideSelection({ slab, blob, glow: glowRef.current }, from, { cy: selIndex * rowH + rowH / 2, width, height });
-  }, [selIndex, rowH]);
-  useEffect(() => () => glide.current.forEach((run) => run.cancel()), []);
+  const listRef = useRef<HTMLElement | null>(null);
+  const glide = useSelectionGlide(sel || "all", () => boxOf(listRef.current?.querySelector<HTMLElement>('[aria-current="page"]')));
 
   /* ---------- new project ---------- */
 
@@ -324,10 +299,10 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
 
       <div className="f-projects__layout">
         <div className="f-projects__side">
-          <nav className="f-card f-plist" aria-label={f.projects.listAria}>
-            <span ref={slabRef} className="f-plist__slab" aria-hidden="true" style={{ transform: `translateY(${selIndex * rowH + rowH / 2}px)` }}>
-              <span ref={blobRef} className="f-plist__blob" style={{ width: `calc(100% - ${SLAB_INSET * 2}px)`, height: rowH - SLAB_INSET * 2 }}>
-                <span ref={glowRef} className="f-plist__glow" />
+          <nav ref={listRef} className="f-plist" aria-label={f.projects.listAria}>
+            <span ref={glide.slabRef} className="f-glide" aria-hidden="true">
+              <span ref={glide.blobRef} className="f-glide__blob">
+                <span ref={glide.glowRef} className="f-glide__glow" />
               </span>
             </span>
             {listRows.map((row) => {
@@ -490,7 +465,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
             ) : null}
           </div>
 
-          <div className="f-card f-psum">
+          <div className="f-psum f-inkzone">
             <div className="f-psum__top">
               <div className="f-psum__big">
                 <span className="f-eyebrow">{f.projects.weighted}</span>
@@ -529,7 +504,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
           </div>
 
           {!single ? (
-            <section className="f-card f-otable" aria-label={f.projects.overviewAria}>
+            <section className="f-otable" aria-label={f.projects.overviewAria}>
               <div className="f-orow f-orow--head" aria-hidden="true">
                 {f.projects.tableHead.map((h) => (
                   <span key={h}>{h}</span>

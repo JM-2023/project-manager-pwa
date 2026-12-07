@@ -230,7 +230,9 @@ export function Seg<T extends string>({
       className="f-seg"
       role="radiogroup"
       aria-label={ariaLabel}
-      style={{ gridTemplateColumns: `repeat(${options.length}, ${itemWidth ? `${itemWidth}px` : "minmax(0, 1fr)"})` }}
+      // Equal columns, each at least itemWidth and as wide as the widest label
+      // (an English label can outgrow the width set for Chinese).
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(${itemWidth ? `${itemWidth}px` : "0"}, 1fr))` }}
     >
       <span
         className="f-seg__thumb"
@@ -246,10 +248,20 @@ export function Seg<T extends string>({
           className="f-btn"
           onClick={() => onChange(option.id)}
         >
-          {option.label}
+          {typeof option.label === "string" ? <BoldSafe text={option.label} /> : option.label}
         </button>
       ))}
     </div>
+  );
+}
+
+/** A label that is always as wide as its bold self, so picking an option
+ *  (which bolds it) doesn't nudge its neighbours. */
+function BoldSafe({ text }: { text: string }) {
+  return (
+    <span className="f-boldsafe" data-label={text}>
+      {text}
+    </span>
   );
 }
 
@@ -266,12 +278,45 @@ export function UnderlineRadio<T extends string | number>({
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
+  /** The narrowest an option gets; longer labels (English) widen theirs. */
   itemWidth?: number;
 }) {
   const index = Math.max(0, options.findIndex((option) => option.id === value));
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLSpanElement | null>(null);
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  const placedAt = useRef(-1);
+  // The bar sits under the picked option's measured box, so options can be as
+  // wide as their labels need. It springs over only when the pick changes; a
+  // first placement or a resize just puts it there.
+  const place = () => {
+    const bar = barRef.current;
+    const option = rootRef.current?.querySelectorAll<HTMLElement>('[role="radio"]')[indexRef.current];
+    if (!bar || !option) return;
+    const glide = placedAt.current !== -1 && placedAt.current !== indexRef.current;
+    placedAt.current = indexRef.current;
+    const to = `translateX(${option.offsetLeft + (option.offsetWidth - 24) / 2}px)`;
+    if (bar.style.transform === to) return;
+    if (!glide) bar.style.transition = "none";
+    bar.style.transform = to;
+    if (!glide) {
+      void bar.offsetWidth;
+      bar.style.transition = "";
+    }
+  };
+  useLayoutEffect(place);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => place());
+    ro.observe(root);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
-    <div className="f-uradio" role="radiogroup" aria-label={ariaLabel}>
-      <span className="f-uradio__bar" aria-hidden="true" style={{ transform: `translateX(${index * itemWidth + (itemWidth - 24) / 2}px)` }} />
+    <div ref={rootRef} className="f-uradio" role="radiogroup" aria-label={ariaLabel}>
+      <span ref={barRef} className="f-uradio__bar" aria-hidden="true" />
       {options.map((option) => (
         <button
           key={String(option.id)}
@@ -279,10 +324,10 @@ export function UnderlineRadio<T extends string | number>({
           role="radio"
           aria-checked={option.id === value}
           className="f-btn"
-          style={{ width: itemWidth }}
+          style={{ minWidth: itemWidth }}
           onClick={() => onChange(option.id)}
         >
-          {option.label}
+          <BoldSafe text={option.label} />
         </button>
       ))}
     </div>

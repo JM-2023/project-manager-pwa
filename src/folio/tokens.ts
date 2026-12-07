@@ -91,7 +91,14 @@ export function folioTokens(P: FolioPalette, dark: boolean): FolioTokens {
   k.mark2 = mix(k.ink, k.bg, 0.45);
   k.mark3 = mix(k.accent, k.bg, 0.45);
   k.flash = mix(k.bg, k.accent, 0.14);
-  k.sel = mix(k.ink, k.surface, 0.9);
+  // Open pages: lists sit on the ground itself, so the selection is a tint of
+  // the ground; a plane is the one quiet fill used instead of a frame.
+  k.sel = mix(k.ink, k.bg, 0.91);
+  k.plane = dark ? mix(k.bg, t, 0.05) : mix(t, p, 0.042);
+  // Shades for marks and bars drawn on the ink band.
+  k.inkSoft = mix(k.onInk, k.ink, 0.42);
+  k.inkSofter = mix(k.onInk, k.ink, 0.64);
+  k.inkMark3 = mix(k.accentOnInk, k.ink, 0.38);
   k.hl = mix(k.accent, k.surface, 0.8);
   k.dim = dark ? "#000000" : mix(p, "#000000", 0.55);
   return k;

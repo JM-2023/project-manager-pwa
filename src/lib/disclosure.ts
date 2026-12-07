@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useInsertionEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { scrollParent } from "./listMotion";
 
 /* A block that opens and closes in place on one spring: task cards, the
@@ -15,14 +15,18 @@ function reducedMotion(): boolean {
 }
 
 /** The part of a scroller the user can see; on a phone the fixed Dock
- * covers the bottom of the window. */
+ * covers the bottom of the window, and Folio's sticky top bar its top. */
 function visibleBand(scroller: Element): { top: number; bottom: number } {
   if (scroller !== document.scrollingElement) {
     const rect = scroller.getBoundingClientRect();
     return { top: rect.top, bottom: rect.bottom };
   }
   const dock = document.querySelector(".bottom-nav")?.getBoundingClientRect();
-  return { top: 0, bottom: dock && dock.top > window.innerHeight / 2 ? dock.top : window.innerHeight };
+  const bar = document.querySelector(".f-topbar")?.getBoundingClientRect();
+  return {
+    top: bar && bar.top <= 1 && bar.bottom > 0 && bar.bottom < window.innerHeight / 3 ? bar.bottom : 0,
+    bottom: dock && dock.top > window.innerHeight / 2 ? dock.top : window.innerHeight
+  };
 }
 
 /* ---------- one clock: the spring ------------------------------------- */
@@ -122,16 +126,17 @@ export function landingScroll(
 }
 
 /** Where `scroller` should be once `block` has landed, `grow` taller than
- * it is now. */
-function landingFor(block: HTMLElement, scroller: Element, grow: number): number {
+ * it is now, while other blocks still in flight change the page by
+ * `ahead` above it and `elsewhere` in all. */
+function landingFor(block: HTMLElement, scroller: Element, grow: number, ahead = 0, elsewhere = 0): number {
   const band = visibleBand(scroller);
   const rect = block.getBoundingClientRect();
   const view = scroller === document.scrollingElement ? window.innerHeight : scroller.clientHeight;
   return landingScroll(
-    { top: rect.top, height: rect.height + grow },
+    { top: rect.top + ahead, height: rect.height + grow },
     { top: band.top + VIEW_MARGIN, bottom: band.bottom - VIEW_MARGIN },
     scroller.scrollTop,
-    Math.max(0, scroller.scrollHeight + grow - view)
+    Math.max(0, scroller.scrollHeight + grow + elsewhere - view)
   );
 }
 
@@ -143,6 +148,13 @@ export interface DisclosureParts {
   /** A line that gives way as the panel opens, from its (single) child's
    * height to nothing. */
   fold?: RefObject<HTMLElement>;
+}
+
+export interface DisclosureOptions {
+  /** Asked as a block starts to close: should the page follow it (bring
+   * its top back into view)? Yes when left out. A block shut by a tap
+   * somewhere else answers no, so the page stays with that tap. */
+  followShut?: () => boolean;
 }
 
 /** What one flight (take-off to landing, through any turnarounds) holds. */
@@ -165,6 +177,11 @@ interface Flight {
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
+// Blocks in flight. One list keeps one row open, so opening a row usually
+// shuts another on the same frame; the one opening lands where the page
+// will be once the other has shut, and only it moves the page.
+const inFlight = new Set<DisclosureMotion>();
+
 /** Height of a part's one child: its natural height whatever the part's own
  * height is at the moment. */
 function contentHeight(node: HTMLElement | null | undefined): number {
@@ -183,13 +200,29 @@ class DisclosureMotion {
   constructor(
     private readonly parts: DisclosureParts,
     open: boolean,
-    private readonly onShut: () => void
+    private readonly onShut: () => void,
+    private readonly options: DisclosureOptions = {}
   ) {
     this.progress = open ? 1 : 0;
   }
 
   get moving(): boolean {
     return this.leg !== null;
+  }
+
+  /** Taking off from rest toward `target`: hold the resting state it is
+   * leaving, inline, until the motion takes over. */
+  hold(target: 0 | 1): void {
+    if (this.leg || this.progress === target || reducedMotion()) return;
+    this.pin(this.progress);
+  }
+
+  /** How much the block has yet to grow (shrink, if negative) before it
+   * lands. */
+  remaining(now: number): number {
+    if (!this.leg || !this.flight) return 0;
+    const p = clamp01(springAt(this.leg, now).x);
+    return (this.leg.to - p) * (this.flight.panel - this.flight.fold);
   }
 
   to(target: 0 | 1): void {
@@ -219,6 +252,7 @@ class DisclosureMotion {
         written: 0,
         touch: null
       };
+      inFlight.add(this);
       this.plan(p, target);
     } else if (!this.flight.following) {
       this.plan(p, target);
@@ -241,6 +275,7 @@ class DisclosureMotion {
     this.settleFrame = 0;
     this.leg = null;
     this.flight = null;
+    inFlight.delete(this);
     this.unlisten();
   }
 
@@ -299,6 +334,21 @@ class DisclosureMotion {
     flight.slope = 0;
     flight.following = false;
     this.unlisten();
+    if (target === 0 && this.options.followShut && !this.options.followShut()) return;
+    // The others in flight hand the page over, and their remaining change
+    // is counted: above this block it moves the block, anywhere it moves
+    // how far the page can scroll.
+    const now = performance.now();
+    let ahead = 0;
+    let elsewhere = 0;
+    for (const other of inFlight) {
+      if (other === this) continue;
+      other.release();
+      const change = other.remaining(now);
+      elsewhere += change;
+      const otherBlock = other.parts.block.current;
+      if (otherBlock && !otherBlock.contains(block) && otherBlock.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING) ahead += change;
+    }
     // Where it lands. Opening, the landing is drawn for a moment, measured
     // and put back before anything paints: the block may grow into a
     // scroller of its own (the archived projects, inside the project list),
@@ -309,7 +359,7 @@ class DisclosureMotion {
     if (target === 1) this.paint(1);
     const scroller = scrollParent(block);
     const from = scroller?.scrollTop ?? 0;
-    const end = scroller ? landingFor(block, scroller, grow) : from;
+    const end = scroller ? landingFor(block, scroller, grow, ahead, elsewhere) : from;
     if (target === 1) this.paint(p);
     if (!scroller) return;
     flight.scroller = scroller;
@@ -388,6 +438,7 @@ class DisclosureMotion {
     this.settleFrame = 0;
     this.leg = null;
     this.flight = null;
+    inFlight.delete(this);
     this.unlisten();
     this.parts.block.current?.style.removeProperty("--disclose");
     const panel = this.parts.panel.current;
@@ -413,7 +464,7 @@ class DisclosureMotion {
  * click; `cool` (pointercancel, or the press turning into something else)
  * lets it go again.
  */
-export function useSpringDisclosure(expanded: boolean, parts: DisclosureParts) {
+export function useSpringDisclosure(expanded: boolean, parts: DisclosureParts, options?: DisclosureOptions) {
   // Mounted though not expanded: on its way shut, or warmed for a tap.
   const [held, setHeld] = useState(false);
   // Closing keeps the panel through the motion. Decided during render, so
@@ -428,14 +479,28 @@ export function useSpringDisclosure(expanded: boolean, parts: DisclosureParts) {
   expandedRef.current = expanded;
   const motionRef = useRef<DisclosureMotion | null>(null);
   if (!motionRef.current) {
-    motionRef.current = new DisclosureMotion(parts, expanded, () => {
-      if (!expandedRef.current) setHeld(false);
-    });
+    motionRef.current = new DisclosureMotion(
+      parts,
+      expanded,
+      () => {
+        if (!expandedRef.current) setHeld(false);
+      },
+      options
+    );
   }
   const motion = motionRef.current;
   // A warmed panel waits for the press to end, then gives the click a
   // moment to arrive.
   const warmthRef = useRef<{ timer: number; release: (() => void) | null }>({ timer: 0, release: null });
+
+  // The commit that closes the block has already given it its shut resting
+  // state in CSS. Hold the open one inline before any layout effect runs: a
+  // layout effect that measures (one of the block's own children, or
+  // another block's) would lay out the shorter page, and a page near its
+  // bottom would clamp its scroll a frame before the motion starts.
+  useInsertionEffect(() => {
+    if (mounted) motion.hold(expanded ? 1 : 0);
+  }, [expanded, mounted, motion]);
 
   useLayoutEffect(() => {
     if (mounted) motion.to(expanded ? 1 : 0);

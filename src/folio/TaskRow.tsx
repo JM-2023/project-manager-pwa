@@ -1,5 +1,6 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type TextareaHTMLAttributes } from "react";
 import { formatDayLabel } from "../lib/dates";
+import { useSpringDisclosure } from "../lib/disclosure";
 import { getTaskImportance, getTaskProgress, type TaskImportance, type TaskProgress } from "../lib/progress";
 import type { Project, Task } from "../lib/types";
 import { Menu, UnderlineRadio, type MenuItem } from "./controls";
@@ -30,7 +31,8 @@ export function useProjectLookup(projects: Project[], marks: Map<string, MarkKin
   };
 }
 
-/* ---------- a text field: label above, an underline drawn from where you pressed ---------- */
+/* ---------- a text field: a small label over the words; no rule at rest,
+   and an ink line drawn from where you pressed while you write ---------- */
 
 function AutoText(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
@@ -165,6 +167,42 @@ function TaskRowImpl({
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const projRef = useRef<HTMLButtonElement | null>(null);
   const elRef = useRef<HTMLDivElement | null>(null);
+  // One ref callback for the row's life: an inline one is detached and
+  // attached again on every commit, which leaves the spring without its
+  // block while the commit that closes the row is laid out.
+  const taskRef = useRef(task);
+  taskRef.current = task;
+  const setRowEl = useCallback(
+    (el: HTMLDivElement | null) => {
+      elRef.current = el;
+      rowRef(taskRef.current, el);
+    },
+    [rowRef]
+  );
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const snipRef = useRef<HTMLDivElement | null>(null);
+  const detailId = useId();
+  // Open and close run on the app's one spring (lib/disclosure): the
+  // detail's height, the snippet folding away, the plane, the columns and
+  // the detail's parts (CSS, from --disclose), and the page's scroll. A
+  // close from the row itself (Collapse, Enter) brings its top back into
+  // view; a close by a tap elsewhere leaves the page with that tap.
+  const selfClose = useRef(false);
+  const [followShut] = useState(() => () => {
+    const self = selfClose.current;
+    selfClose.current = false;
+    return self;
+  });
+  const disclosure = useSpringDisclosure(expanded, { block: elRef, panel: panelRef, fold: snipRef }, { followShut });
+  function warmDetail(event: ReactPointerEvent<HTMLElement>) {
+    if (event.isPrimary && event.button === 0) disclosure.warm();
+  }
+  function closeFromRow() {
+    selfClose.current = true;
+    commit();
+    onCollapse();
+    elRef.current?.focus({ preventScroll: true });
+  }
 
   // A new task opens with its title field focused.
   useEffect(() => {
@@ -220,6 +258,7 @@ function TaskRowImpl({
       toggleDone();
     } else if (k === "Enter") {
       event.preventDefault();
+      if (expanded) selfClose.current = true;
       onToggleExpand(task);
     } else if ((event.metaKey || event.ctrlKey) && (k === "ArrowRight" || k === "ArrowLeft")) {
       event.preventDefault();
@@ -297,10 +336,7 @@ function TaskRowImpl({
 
   return (
     <div
-      ref={(el) => {
-        elRef.current = el;
-        rowRef(task, el);
-      }}
+      ref={setRowEl}
       className={`f-row${expanded ? " is-open" : ""}${hovered ? " is-hover" : ""}`}
       tabIndex={0}
       role="group"
@@ -328,7 +364,15 @@ function TaskRowImpl({
               {meta}
             </div>
           ) : (
-            <button type="button" className="f-btn f-row__titleBtn" aria-expanded={false} onClick={() => onToggleExpand(task)}>
+            <button
+              type="button"
+              className="f-btn f-row__titleBtn"
+              aria-expanded={false}
+              aria-controls={disclosure.mounted ? detailId : undefined}
+              onPointerDown={warmDetail}
+              onPointerCancel={disclosure.cool}
+              onClick={() => onToggleExpand(task)}
+            >
               <span className="f-row__titleText" style={{ color: titleColor, transitionDelay: `${strikeDelay}ms` }}>
                 {titleText}
                 <span
@@ -338,23 +382,27 @@ function TaskRowImpl({
                 />
               </span>
               {meta}
-              {snippet ? (
-                <span className="f-row__snippet" style={{ color: snippet.accent ? "var(--f-accent)" : "var(--f-muted)" }}>
-                  {snippet.accent ? <span className="f-dot" /> : null}
-                  {snippet.text}
-                </span>
-              ) : null}
             </button>
           )}
+          {/* In a narrow list the closed row previews its blocker or output
+              under the meta; it folds away as the fields it summarises open. */}
+          {snippet ? (
+            <div ref={snipRef} className="f-row__snip" aria-hidden="true" onClick={expanded ? undefined : () => onToggleExpand(task)}>
+              <span className="f-row__snippet" style={{ color: snippet.accent ? "var(--f-accent)" : "var(--f-muted)" }}>
+                {snippet.accent ? <span className="f-dot" /> : null}
+                <span className="f-ellipsis">{snippet.text}</span>
+              </span>
+            </div>
+          ) : null}
         </div>
 
-        <span className="f-row__col" style={{ color: done ? "var(--f-muted)" : "var(--f-text)", opacity: expanded ? 0 : 1 }}>
+        <span className="f-row__col" style={{ color: done ? "var(--f-muted)" : "var(--f-text)" }}>
           {output}
         </span>
-        <span className="f-row__col" style={{ color: "var(--f-accent)", opacity: expanded ? 0 : 1 }}>
+        <span className="f-row__col" style={{ color: "var(--f-accent)" }}>
           {blocker}
         </span>
-        <span className="f-row__col" style={{ color: "var(--f-muted)", opacity: expanded ? 0 : 1 }}>
+        <span className="f-row__col" style={{ color: "var(--f-muted)" }}>
           {next}
         </span>
 
@@ -382,59 +430,61 @@ function TaskRowImpl({
         </div>
       </div>
 
-      <div className="f-row__more" style={{ gridTemplateRows: expanded ? "1fr" : "0fr" }}>
-        <div className="f-row__moreClip">
-          <div className="f-row__detail" style={{ visibility: expanded ? "visible" : "hidden", transitionDelay: expanded ? "0ms" : "440ms" }}>
-            <div className="f-row__line f-stagger" style={{ transitionDelay: expanded ? "70ms" : "0ms" }}>
-              <div className="f-row__ctl">
+      {disclosure.mounted ? (
+        <div ref={panelRef} id={detailId} className="f-row__more">
+          <div className="f-row__detail">
+            <div className="f-row__props f-row__part">
+              <div className="f-prop">
                 <span className="f-lab">{f.row.importance}</span>
                 <UnderlineRadio
                   ariaLabel={f.row.importance}
                   value={imp}
+                  itemWidth={0}
                   onChange={(value) => setImportance(value as TaskImportance)}
                   options={([1, 2, 3, 4] as TaskImportance[]).map((i) => ({ id: i, label: f.imp[i] }))}
                 />
               </div>
-              <span className="f-vsep" aria-hidden="true" />
-              <div className="f-row__ctl">
-                <span className="f-lab">{f.row.project}</span>
-                <button
-                  ref={projRef}
-                  type="button"
-                  className="f-btn f-tb"
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen && menuKind === "project"}
-                  onClick={() => (menuOpen && menuKind === "project" ? onMenu(null) : onMenu(task, "project", projRef.current))}
-                  style={{ color: "var(--f-text)" }}
-                >
-                  <Mark kind={project.mark} />
-                  {project.name}
-                  <Icon name="down" size={13} stroke={2} className="f-muted" />
-                </button>
-              </div>
-              <span className="f-vsep" aria-hidden="true" />
-              <div className="f-row__ctl">
-                <span className="f-lab">{f.row.date}</span>
-                <label className="f-date">
-                  <span>{dayLabel}</span>
-                  <input
-                    type="date"
-                    value={taskDay(task)}
-                    aria-label={f.row.date}
-                    onChange={(event) => {
-                      if (event.target.value && event.target.value !== taskDay(task)) ctx.onUpdate(task, { start_date: event.target.value });
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="f-row__ctl f-row__ctl--progress">
-                <span className="f-lab">{f.row.progress}</span>
-                <Cells pct={pct} change={change} onPick={setProgress} />
-                {pctNumber}
+              <div className="f-row__propsSide">
+                <div className="f-prop">
+                  <span className="f-lab">{f.row.project}</span>
+                  <button
+                    ref={projRef}
+                    type="button"
+                    className="f-btn f-tb f-prop__pick"
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen && menuKind === "project"}
+                    onClick={() => (menuOpen && menuKind === "project" ? onMenu(null) : onMenu(task, "project", projRef.current))}
+                  >
+                    <Mark kind={project.mark} />
+                    <span className="f-ellipsis">{project.name}</span>
+                    <Icon name="down" size={13} stroke={2} className="f-muted" />
+                  </button>
+                </div>
+                <div className="f-prop">
+                  <span className="f-lab">{f.row.date}</span>
+                  <label className="f-date">
+                    <span>{dayLabel}</span>
+                    <input
+                      type="date"
+                      value={taskDay(task)}
+                      aria-label={f.row.date}
+                      onChange={(event) => {
+                        if (event.target.value && event.target.value !== taskDay(task)) ctx.onUpdate(task, { start_date: event.target.value });
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="f-prop f-prop--progress">
+                  <span className="f-lab">{f.row.progress}</span>
+                  <div className="f-prop__cells">
+                    <Cells pct={pct} change={change} onPick={setProgress} />
+                    {pctNumber}
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="f-row__fields f-stagger" style={{ transitionDelay: expanded ? "130ms" : "0ms" }}>
+            <div className="f-row__fields f-row__part">
               {(
                 [
                   ["output", f.row.output],
@@ -455,8 +505,8 @@ function TaskRowImpl({
               ))}
             </div>
 
-            <div className="f-row__foot f-stagger" style={{ transitionDelay: expanded ? "190ms" : "0ms" }}>
-              <button type="button" className="f-btn f-tb f-press" onClick={() => ctx.onCopy(task, 1)}>
+            <div className="f-row__foot f-row__part">
+              <button type="button" className="f-btn f-tb f-press f-row__copy" onClick={() => ctx.onCopy(task, 1)}>
                 <Icon name="copy" size={16} stroke={1.8} />
                 {f.row.copyNext}
               </button>
@@ -475,22 +525,14 @@ function TaskRowImpl({
               </button>
               <span className="f-flex" />
               {stamp ? <span className="f-row__stamp">{f.row.doneAt(stamp)}</span> : null}
-              <button
-                type="button"
-                className="f-btn f-tb f-press"
-                onClick={() => {
-                  commit();
-                  onCollapse();
-                  elRef.current?.focus({ preventScroll: true });
-                }}
-              >
+              <button type="button" className="f-btn f-tb f-press" onClick={closeFromRow}>
                 {f.row.collapse}
                 <Icon name="up" size={14} stroke={2} />
               </button>
             </div>
           </div>
         </div>
-      </div>
+      ) : null}
 
       {menuOpen && menuAnchor ? (
         <Menu

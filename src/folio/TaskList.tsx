@@ -25,7 +25,26 @@ export function useRowController(order: string[]) {
     }),
     []
   );
-  useDismiss(expandedId !== null, [openRow], () => setExpandedId(null));
+  // A row opened by a click outside the open one (Add Task, with another
+  // task open) must not be shut again by that same click on its way to
+  // the document.
+  const justOpened = useRef(false);
+  const markOpened = useCallback(() => {
+    justOpened.current = true;
+    window.setTimeout(() => {
+      justOpened.current = false;
+    }, 0);
+  }, []);
+  useDismiss(expandedId !== null, [openRow], () => {
+    if (!justOpened.current) setExpandedId(null);
+  });
+  const openOrShut = useCallback(
+    (id: string | null) => {
+      if (id) markOpened();
+      setExpandedId(id);
+    },
+    [markOpened]
+  );
 
   // A row that leaves the list (moved, deleted) takes its open state along.
   useEffect(() => {
@@ -33,10 +52,14 @@ export function useRowController(order: string[]) {
     if (menu && !order.includes(menu.id)) setMenu(null);
   }, [order, expandedId, menu]);
 
-  const toggleExpand = useCallback((task: Task) => {
-    setMenu(null);
-    setExpandedId((current) => (current === task.id ? null : task.id));
-  }, []);
+  const toggleExpand = useCallback(
+    (task: Task) => {
+      setMenu(null);
+      if (expandedRef.current !== task.id) markOpened();
+      setExpandedId((current) => (current === task.id ? null : task.id));
+    },
+    [markOpened]
+  );
   const collapse = useCallback(() => setExpandedId(null), []);
   const focusRow = useCallback((task: Task, dir: 1 | -1) => {
     const ids = orderRef.current;
@@ -51,7 +74,7 @@ export function useRowController(order: string[]) {
     setMenu(task ? { id: task.id, kind: kind ?? "more", anchor: anchor ?? null } : null);
   }, []);
 
-  return { expandedId, setExpandedId, menu, rowEls, toggleExpand, collapse, focusRow, rowRef, onMenu };
+  return { expandedId, setExpandedId: openOrShut, menu, rowEls, toggleExpand, collapse, focusRow, rowRef, onMenu };
 }
 
 export type RowController = ReturnType<typeof useRowController>;

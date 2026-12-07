@@ -501,16 +501,29 @@ button.f-status:hover { background: var(--f-sunken); }
 
 /* ---------- task row ---------- */
 
+/* An open row is a plane on the page, not a card lifted off it: the same
+   quiet fill as the composer, over the row's own box, so nothing in it
+   moves sideways. Open and close run on one spring (lib/disclosure) that
+   writes the detail's height, the snippet's fold, the page's scroll and
+   its progress as --disclose (0 shut, 1 open). The plane, the air around
+   it, the columns and the detail's parts are all functions of --disclose,
+   and the resting states are its two ends, so nothing can drift from the
+   height. Nothing in the open/close carries a transition: a transition is
+   a second clock. (The chart's hover tint is a background colour, under
+   the plane, and keeps its own fade.) */
 .f-row {
+  --disclose: 0;
   outline: none;
-  margin: 0;
+  margin: calc(var(--disclose) * 8px) 0;
   border-radius: 12px;
-  background: transparent;
-  transition: background-color 300ms, box-shadow 420ms var(--f-ease), margin 420ms var(--f-ease);
+  background-color: transparent;
+  background-image: linear-gradient(var(--f-rowPlane), var(--f-rowPlane));
+  --f-rowPlane: color-mix(in srgb, var(--f-plane) clamp(0%, calc(var(--disclose) * 160%), 100%), transparent);
+  transition: background-color 300ms, box-shadow 240ms;
 }
+.f-row.is-open { --disclose: 1; }
 .f-row:focus-visible { box-shadow: 0 0 0 2px var(--f-accent); }
-.f-row.is-hover { background: var(--f-sunken); }
-.f-row.is-open { margin: 10px -14px; background: var(--f-surface); }
+.f-row.is-hover { background-color: var(--f-sunken); }
 .f-row__main {
   display: grid;
   grid-template-columns: 30px minmax(200px, 1.35fr) repeat(3, minmax(0, 1fr)) 152px 72px;
@@ -519,9 +532,7 @@ button.f-status:hover { background: var(--f-sunken); }
   min-height: 72px;
   box-sizing: border-box;
   padding: 13px 10px 13px var(--f-hang);
-  transition: padding 420ms var(--f-ease);
 }
-.f-row.is-open .f-row__main { padding: 13px 24px 13px calc(var(--f-hang) + 14px); }
 
 .f-ring { width: 30px; height: 30px; display: grid; place-items: center; }
 .f-ring svg { display: block; transition: transform 240ms cubic-bezier(.3, 1.6, .5, 1); }
@@ -542,9 +553,13 @@ button.f-status:hover { background: var(--f-sunken); }
    short labels and the colour mark keep their size, so nothing is cut
    mid-word ("No Projec", "Maintai"). */
 .f-row__proj > :not(.f-ellipsis), .f-imp, .f-row__note { flex: none; }
-.f-row__snippet { display: none; align-items: center; gap: 6px; max-width: 100%; font-size: 12.5px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.f-row__col { min-width: 0; font-size: 13px; line-height: 19px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; transition: opacity 240ms 200ms; }
-.f-row.is-open .f-row__col { transition-delay: 0ms; }
+/* The snippet folds shut as the row opens (the spring writes its height)
+   and fades ahead of the fold; its 5px of air is padding inside the clip. */
+.f-row__snip { overflow: hidden; cursor: pointer; opacity: clamp(0, 1 - var(--disclose) * 2.2, 1); }
+.f-row.is-open .f-row__snip { height: 0; cursor: default; }
+.f-row__snippet { display: none; align-items: center; gap: 6px; max-width: 100%; padding-top: 5px; font-size: 12.5px; line-height: 18px; white-space: nowrap; overflow: hidden; }
+/* The column previews give way to the fields that hold them, early. */
+.f-row__col { min-width: 0; font-size: 13px; line-height: 19px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; opacity: clamp(0, 1 - var(--disclose) * 2.4, 1); }
 .f-row__progress { display: flex; align-items: center; gap: 10px; }
 .f-row__pct { display: inline-flex; justify-content: flex-end; align-items: flex-start; width: 46px; font-size: 15px; transition: color 300ms; }
 .f-row__pctUnit { font-size: 11px; line-height: 1.55; margin-left: 1px; opacity: .55; }
@@ -562,24 +577,42 @@ button.f-status:hover { background: var(--f-sunken); }
 .f-minicells { display: inline-flex; align-items: center; gap: 2px; }
 .f-minicells > span { border-radius: 2px; }
 
-/* the fold-out detail */
-.f-row__more { display: grid; transition: grid-template-rows 440ms var(--f-ease); }
-.f-row__moreClip { min-height: 0; overflow: hidden; }
-.f-row__detail { padding: 2px 24px 16px 72px; display: flex; flex-direction: column; gap: 18px; transition: visibility 0s linear; }
-.f-stagger { opacity: 0; transform: translateY(-6px); transition: opacity 280ms, transform 440ms var(--f-out); }
-.f-row.is-open .f-stagger { opacity: 1; transform: none; }
-.f-row__line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
-.f-row__ctl { display: flex; align-items: center; gap: 8px; }
-.f-row__ctl--progress { display: none; }
-.f-lab { font-size: 12px; color: var(--f-muted); }
-.f-vsep { width: 1px; height: 16px; background: var(--f-line2); }
-.f-date { position: relative; display: inline-flex; align-items: center; height: 32px; padding: 0 8px; margin-left: -8px; border-radius: 8px; font-size: 13px; color: var(--f-text); cursor: pointer; }
+/* the fold-out detail: a small page of its own, set on the title's line.
+   Every item is a small label over its value; the properties share the
+   fields' two columns, so 项目 sits over 卡住的地方. No rules and no boxes:
+   groups are whitespace, and a field shows its line only while you write. */
+.f-row__more { height: 0; overflow: hidden; visibility: hidden; }
+.f-row.is-open > .f-row__more { height: auto; overflow: visible; visibility: visible; }
+.f-row__detail { display: flex; flex-direction: column; gap: 22px; padding: 4px 18px 16px calc(var(--f-hang) + 46px); }
+/* The parts arrive behind the growing edge, one after another, and settle
+   from a little higher up, the lower ones from further, so the page
+   spreads open; on the way shut they gather and clear out bottom first. */
+.f-row__part { opacity: clamp(0, (var(--disclose) - var(--at)) * 1.6, 1); translate: 0 calc((var(--disclose) - 1) * var(--dy)); }
+.f-row__props { --at: .08; --dy: 6px; }
+.f-row__fields { --at: .16; --dy: 10px; }
+.f-row__foot { --at: .26; --dy: 14px; }
+
+.f-row__props, .f-row__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+.f-row__props { row-gap: 14px; }
+.f-row__propsSide { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 40px; min-width: 0; }
+.f-prop { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; }
+.f-prop--progress { display: none; }
+.f-prop__cells { display: flex; align-items: center; gap: 10px; }
+.f-lab { font-size: 12px; line-height: 18px; color: var(--f-muted); }
+/* The controls' own padding hangs into the margin, so their words start
+   on the label's line. */
+.f-prop .f-uradio { margin-left: -8px; }
+.f-prop .f-uradio > button { height: 32px; padding: 0 8px; }
+.f-prop__pick { max-width: calc(100% + 10px); margin-left: -10px; color: var(--f-text); }
+.f-prop__pick > .f-ellipsis { flex: 0 1 auto; }
+.f-date { position: relative; display: inline-flex; align-items: center; height: 32px; padding: 0 8px; margin-left: -8px; border-radius: 8px; font-size: 13px; color: var(--f-text); cursor: pointer; white-space: nowrap; }
 .f-date:hover, .f-date:focus-within { background: var(--f-sunken); }
 .f-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .f-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
-.f-row__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 28px; }
-.f-fld { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.f-fld__label { font-size: 12px; transition: color .25s; }
+
+.f-row__fields { row-gap: 16px; }
+.f-fld { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; cursor: text; }
+.f-fld__label { font-size: 12px; line-height: 18px; transition: color .25s; }
 .f-fld textarea {
   appearance: none;
   display: block;
@@ -589,18 +622,17 @@ button.f-status:hover { background: var(--f-sunken); }
   font: inherit;
   font-size: 14px;
   line-height: 22px;
-  padding: 3px 0 7px;
+  padding: 2px 0 6px;
   color: var(--f-text);
   outline: none;
-  box-shadow: inset 0 -1px 0 var(--f-line2);
   width: 100%;
   min-width: 0;
   resize: none;
   overflow: hidden;
 }
-.f-fld textarea::placeholder { color: var(--f-line2); opacity: 1; }
+.f-fld textarea::placeholder { color: var(--f-muted); opacity: .5; }
 .f-fld__ul { position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px; transition: transform 360ms var(--f-out); pointer-events: none; }
-.f-row__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -10px; }
+.f-row__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -6px -10px 0; }
 .f-row__footMore { display: none; }
 .f-row__stamp { font-size: 12px; color: var(--f-muted); padding-right: 8px; }
 
@@ -608,22 +640,28 @@ button.f-status:hover { background: var(--f-sunken); }
 @container flist (max-width: 900px) {
   .f-tasks__head, .f-row__main { grid-template-columns: 30px minmax(0, 1fr) 152px 72px; }
   .f-tasks__head > .f-col-h, .f-row__col { display: none; }
-  .f-row__snippet { display: inline-flex; }
+  .f-row__snippet { display: flex; }
+}
+/* Too narrow for the importance options beside the project and the date:
+   they stack, and the fields keep their two columns. */
+@container flist (max-width: 720px) {
+  .f-row__props { grid-template-columns: minmax(0, 1fr); }
 }
 /* Phone-sized: ring, title, the number; the cells and tools move into the fold. */
 @container flist (max-width: 560px) {
   .f-row__main { grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 12px; min-height: 64px; padding: 11px 6px 11px var(--f-hang); }
-  .f-row.is-open { margin: 8px -6px; }
-  .f-row.is-open .f-row__main { padding: 12px 12px 10px 12px; }
   .f-row__progress, .f-row__tools { display: none; }
   .f-row__pctOnly { display: block; }
   .f-row__pctOnly .f-row__pct { width: auto; font-size: 14px; }
-  .f-row__detail { padding: 2px 12px 12px 12px; gap: 14px; }
-  .f-row__ctl--progress { display: flex; flex-basis: 100%; }
-  .f-row__line .f-vsep { display: none; }
-  .f-row__line { gap: 8px 14px; }
-  .f-row__fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .f-row__foot { margin: 0 -6px; }
+  /* A phone needs the whole measure: the fold starts at the ring. */
+  .f-row__detail { padding: 2px 6px 12px var(--f-hang); gap: 18px; }
+  .f-row__propsSide { gap: 14px 32px; }
+  .f-prop--progress { display: flex; flex-basis: 100%; }
+  .f-row__fields { grid-template-columns: minmax(0, 1fr); row-gap: 12px; }
+  .f-row__foot { margin: -4px -6px 0; }
+  /* Copy waits in the ··· menu, so Move, the menu and Collapse keep one
+     line in English too. */
+  .f-row__copy { display: none; }
   .f-row__footMore { display: inline-flex; }
   .f-row__stamp { display: none; }
   .f-fld textarea { font-size: 16px; }

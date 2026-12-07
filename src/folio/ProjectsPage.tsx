@@ -16,7 +16,7 @@ import type { TaskPageProps } from "../pages/pageProps";
 import { useFolio } from "./context";
 import { Fold, Menu, UnderlineRadio, type MenuItem } from "./controls";
 import { Icon } from "./Icon";
-import { landIn } from "./motion";
+import { glideSelection, landIn } from "./motion";
 import { Odometer } from "./Odometer";
 import { Mark, type MarkKind } from "./progressParts";
 import { LightRuler, TickStrip } from "./Ruler";
@@ -123,6 +123,34 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
   ];
   const selIndex = Math.max(0, listRows.findIndex((row) => row.id === sel));
   const rowH = wide ? 64 : 56;
+  // The highlight sits 4px inside its row (4px corners inside the card's 8).
+  const SLAB_INSET = 4;
+  const slabRef = useRef<HTMLSpanElement | null>(null);
+  const blobRef = useRef<HTMLSpanElement | null>(null);
+  const glowRef = useRef<HTMLSpanElement | null>(null);
+  const glide = useRef<Animation[]>([]);
+  const shownIndex = useRef(selIndex);
+  // A new pick lifts the highlight off the old row and settles it on the new one.
+  useLayoutEffect(() => {
+    const prev = shownIndex.current;
+    shownIndex.current = selIndex;
+    const slab = slabRef.current;
+    const blob = blobRef.current;
+    if (prev === selIndex || !slab || !blob) return;
+    const width = slab.clientWidth - SLAB_INSET * 2;
+    const height = rowH - SLAB_INSET * 2;
+    let from = { cy: prev * rowH + rowH / 2, width, height };
+    const inFlight = glide.current.some((run) => run.playState === "running");
+    if (inFlight) {
+      // Start from wherever the glow is right now.
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(slab).transform);
+      const box = blob.getBoundingClientRect();
+      from = { cy: matrix.m42, width: box.width, height: box.height };
+    }
+    glide.current.forEach((run) => run.cancel());
+    glide.current = glideSelection({ slab, blob, glow: glowRef.current }, from, { cy: selIndex * rowH + rowH / 2, width, height });
+  }, [selIndex, rowH]);
+  useEffect(() => () => glide.current.forEach((run) => run.cancel()), []);
 
   /* ---------- new project ---------- */
 
@@ -297,7 +325,11 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
       <div className="f-projects__layout">
         <div className="f-projects__side">
           <nav className="f-card f-plist" aria-label={f.projects.listAria}>
-            <span className="f-plist__slab" aria-hidden="true" style={{ transform: `translateY(${selIndex * rowH}px)`, height: rowH }} />
+            <span ref={slabRef} className="f-plist__slab" aria-hidden="true" style={{ transform: `translateY(${selIndex * rowH + rowH / 2}px)` }}>
+              <span ref={blobRef} className="f-plist__blob" style={{ width: `calc(100% - ${SLAB_INSET * 2}px)`, height: rowH - SLAB_INSET * 2 }}>
+                <span ref={glowRef} className="f-plist__glow" />
+              </span>
+            </span>
             {listRows.map((row) => {
               const on = row.id === sel;
               return (

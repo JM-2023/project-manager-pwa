@@ -207,14 +207,15 @@ const zh = {
     skinHint: "经典是原来的样子；Folio 用侧栏、刻度尺和更少的圆角。任务数据不变。",
     skins: { classic: ["经典", "纸面、卡片与底部导航"], folio: ["Folio", "侧栏、刻度尺与墨色"] },
     palette: "配色",
-    paletteHint: "六套配色，深浅两种主题都按同一套算法推出。",
+    paletteHint: "七套配色，深浅两种主题都按同一套算法推出。",
     paletteNames: {
       green: "英伦复古绿",
       morocco: "摩洛哥海岸",
       byzantine: "暗夜拜占庭",
       oldmoney: "意式老钱风",
       mineral: "东方矿物色",
-      nordic: "北欧画廊风"
+      nordic: "北欧画廊风",
+      prussian: "普鲁士蓝调"
     } as Record<string, string>,
     theme: "主题",
     themeHint: "「系统」跟随设备的深浅设置。",
@@ -458,14 +459,15 @@ const en: FolioStrings = {
     skinHint: "Classic is the original look; Folio uses a sidebar, rulers and fewer rounded corners. Your data stays the same.",
     skins: { classic: ["Classic", "Paper, cards and a bottom dock"], folio: ["Folio", "Sidebar, rulers and ink"] },
     palette: "Palette",
-    paletteHint: "Six palettes; light and dark are derived by the same rules.",
+    paletteHint: "Seven palettes; light and dark are derived by the same rules.",
     paletteNames: {
       green: "British Racing",
       morocco: "Moroccan Coast",
       byzantine: "Byzantine Night",
       oldmoney: "Old Money",
       mineral: "Eastern Mineral",
-      nordic: "Nordic Gallery"
+      nordic: "Nordic Gallery",
+      prussian: "Prussian Blue"
     },
     theme: "Theme",
     themeHint: "System follows the device's light or dark setting.",

@@ -689,7 +689,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                         <ImpLabel imp={getTaskImportance(task)} />
                         <span className="f-row__proj">
                           <Mark kind={markOf(task)} size={7} />
-                          {nameOf(task)}
+                          <span className="f-ellipsis">{nameOf(task)}</span>
                         </span>
                       </span>
                     </span>

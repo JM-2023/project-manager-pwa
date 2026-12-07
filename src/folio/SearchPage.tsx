@@ -483,7 +483,7 @@ export function FolioSearch(props: TaskPageProps & { onOpenDay: (date: string) =
                     <>
                       <span className="f-row__proj">
                         <Mark kind={markOf(hit.task.project_id)} />
-                        {projectName(hit.task.project_id)}
+                        <span className="f-ellipsis">{projectName(hit.task.project_id)}</span>
                       </span>
                       <span>{formatDayLabel(taskDay(hit.task), lang)}</span>
                       <ImpLabel imp={getTaskImportance(hit.task)} />

@@ -22,7 +22,9 @@ export const FOLIO_PALETTES: readonly FolioPalette[] = [
   { id: "byzantine", p: "#361D32", t: "#F6EBD8", a: "#C48B28" },
   { id: "oldmoney", p: "#3B2314", t: "#F7F1E5", a: "#1D4E89" },
   { id: "mineral", p: "#2B3D4F", t: "#EDE3D2", a: "#9E363A" },
-  { id: "nordic", p: "#222A35", t: "#F3DFD1", a: "#6B7032" }
+  { id: "nordic", p: "#222A35", t: "#F3DFD1", a: "#6B7032" },
+  // The classic skin's Prussian ground: Prussian blue, milk apricot, wine red.
+  { id: "prussian", p: "#1F3D5A", t: "#F5E9D7", a: "#8A2F40" }
 ];
 
 export type FolioPaletteId = (typeof FOLIO_PALETTES)[number]["id"];

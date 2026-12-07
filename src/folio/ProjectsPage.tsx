@@ -14,7 +14,7 @@ import { NO_PROJECT_FILTER, newestFirst } from "../state/appStore";
 import type { Project, Task } from "../lib/types";
 import type { TaskPageProps } from "../pages/pageProps";
 import { useFolio } from "./context";
-import { Fold, Menu, UnderlineRadio, type MenuItem } from "./controls";
+import { Fold, Menu, UnderlineRadio, prefersReducedMotion, type MenuItem } from "./controls";
 import { Icon } from "./Icon";
 import { landIn } from "./motion";
 import { Odometer } from "./Odometer";
@@ -113,6 +113,14 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     if (!wide) return;
     const blocks = detailRef.current?.querySelectorAll(":scope > *");
     blocks?.forEach((el, i) => landIn(el, Math.min(i, 4)));
+    // Stacked under the list (a narrow window), the new detail can start
+    // below the fold: bring its head up so the pick visibly lands.
+    const detail = detailRef.current;
+    if (detail?.parentElement && getComputedStyle(detail.parentElement).flexDirection === "column") {
+      if (detail.getBoundingClientRect().top > window.innerHeight - 160) {
+        detail.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
+      }
+    }
   }, [sel, wide]);
 
   /* ---------- the list: rows and the sliding selection slab ---------- */

@@ -1,5 +1,5 @@
 import { Copy, Eraser } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BackupControls } from "../components/BackupControls";
 import { ChangePasscode } from "../components/ChangePasscode";
 import { ExportButton } from "../components/ExportButton";
@@ -199,7 +199,7 @@ export function FolioSettings({
           }
           className="f-srow--top"
         >
-          <div role="radiogroup" aria-label={f.settings.palette} className="f-swatches">
+          <div role="radiogroup" aria-label={f.settings.palette} className="f-swatches" style={{ "--n": FOLIO_PALETTES.length } as CSSProperties}>
             {FOLIO_PALETTES.map((p) => {
               const on = p.id === palette;
               const name = f.settings.paletteNames[p.id] ?? p.id;

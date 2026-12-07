@@ -247,7 +247,7 @@ function TaskRowImpl({
       <ImpLabel imp={imp} token={impToken} />
       <span className="f-row__proj">
         <Mark kind={project.mark} />
-        {project.name}
+        <span className="f-ellipsis">{project.name}</span>
       </span>
       {ctx.showDate ? <span>{dayLabel}</span> : null}
       {!expanded && task.notes ? (

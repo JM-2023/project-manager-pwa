@@ -441,7 +441,7 @@ export function FolioSearch(props: TaskPageProps & { onOpenDay: (date: string) =
     );
 
   const results = (
-    <div className="f-results" ref={listRef}>
+    <div className="f-results f-glideHost" ref={listRef}>
       <span ref={glide.slabRef} className="f-glide" aria-hidden="true">
         <span ref={glide.blobRef} className="f-glide__blob">
           <span ref={glide.glowRef} className="f-glide__glow" />

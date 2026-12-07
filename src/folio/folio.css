@@ -108,8 +108,16 @@ html[data-skin="folio"] ::selection { background: var(--f-hl); }
   --f-h-olive: #798941; --f-hi-olive: #c5d88d;
   --f-h-orange: #bd7036; --f-hi-orange: #f7b385;
   --f-h-slate: #7a808e; --f-hi-slate: #a5abb8;
+  /* The phone page lifted over the drawer: the shade it casts, a veil of
+     light on it (raised surfaces read lighter in the dark) and its lit edge. */
+  --f-liftShade: rgb(38 30 20 / .3);
+  --f-liftVeil: rgb(255 255 255 / 0);
+  --f-liftRim: rgb(255 255 255 / 0);
 }
 :root[data-theme="dark"] {
+  --f-liftShade: rgb(0 0 0 / .72);
+  --f-liftVeil: rgb(255 255 255 / .06);
+  --f-liftRim: rgb(255 255 255 / .1);
   --f-h-teal: #7ad2d6; --f-hi-teal: #1d878c;
   --f-h-vermilion: #f6a78f; --f-hi-vermilion: #b85c40;
   --f-h-jade: #8bd8ab; --f-hi-jade: #388a60;
@@ -124,6 +132,9 @@ html[data-skin="folio"] ::selection { background: var(--f-hl); }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --f-liftShade: rgb(0 0 0 / .72);
+    --f-liftVeil: rgb(255 255 255 / .06);
+    --f-liftRim: rgb(255 255 255 / .1);
     --f-h-teal: #7ad2d6; --f-hi-teal: #1d878c;
     --f-h-vermilion: #f6a78f; --f-hi-vermilion: #b85c40;
     --f-h-jade: #8bd8ab; --f-hi-jade: #388a60;
@@ -177,7 +188,8 @@ html.f-recolor *::after {
 .f-plane { background: var(--f-pplane, var(--f-plane)); border-radius: 12px; }
 /* The page's one solid object: ink, and everything inside it re-inked. */
 .f-inkzone { background: var(--f-ink); color: var(--f-onInk); border-radius: 12px; }
-.f-inkzone > * {
+.f-inkzone > *,
+.f-menu > * {
   --f-ph: var(--f-phi);
   --f-pplane: var(--f-plane);
   --f-psunken: var(--f-sunken);
@@ -314,7 +326,19 @@ html[data-skin="folio"] .f-page.page-content {
 .f-stage { position: relative; min-height: 100vh; background: var(--f-bg); }
 .f-app--phone.is-pinned .f-stage { position: absolute; inset: 0; overflow: hidden; will-change: transform; }
 .f-stage__inner { box-sizing: border-box; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
-.f-stage__dim { position: absolute; inset: 0; background: var(--f-dim); pointer-events: none; opacity: 0; }
+/* Lifted, the page is lit, not dimmed (a darkened page reads as sunk): in
+   the dark it takes a veil of light and a lit left edge; in both it casts
+   its shade onto the drawer beneath (.f-stage__shadow, which moves with it
+   outside the page's own clip). */
+.f-stage__dim { position: absolute; inset: 0; background: var(--f-liftVeil); box-shadow: inset 1px 0 0 var(--f-liftRim); pointer-events: none; opacity: 0; }
+.f-stage__shadow {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: -2px 0 6px -1px var(--f-liftShade), -14px 0 34px -8px var(--f-liftShade), -48px 0 96px -16px var(--f-liftShade);
+}
 .f-stage__scrim { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; background: transparent; cursor: default; }
 .f-topbar {
   position: sticky;
@@ -436,9 +460,21 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
    item would otherwise trim. */
 .f-date-title__unit { font-family: var(--f-serif); font-weight: 700; font-size: .86em; margin: 0 3px; white-space: pre; }
 .f-date-title__word { font-family: var(--f-serif); font-weight: 600; margin-right: 10px; }
+.f-date-title__main { display: flex; align-items: flex-end; }
 .f-date-title__sub { font-family: var(--f-sans); font-size: 14px; line-height: 2.2; color: var(--f-muted); margin-left: 10px; }
 .f-today__arrows { display: flex; gap: 2px; padding-bottom: 3px; }
-.f-today__back { margin-bottom: 3px; color: var(--f-text); animation: f-fade 260ms both; }
+/* Today, between the arrows, always there so nothing in the header moves:
+   resting (muted) on today, in the page's colour once you have wandered off. */
+.f-today__now { padding: 0 8px; font-weight: 500; color: color-mix(in srgb, var(--f-ph) calc(var(--f-chroma) * 100%), var(--f-text)); }
+.f-today__now[aria-disabled="true"] { color: var(--f-muted); cursor: default; }
+.f-today__now[aria-disabled="true"]:hover { background: none; color: var(--f-muted); }
+.f-today__now[aria-disabled="true"]:active { transform: none; }
+/* The header's long rollover label only where the row has room for it. */
+.f-today__rollShort { display: none; }
+@media (max-width: 1100px) {
+  .f-today__rollLong { display: none; }
+  .f-today__rollShort { display: inline; }
+}
 
 /* ---------- seg control (padding 4, thumb r4) ---------- */
 
@@ -461,26 +497,43 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
 
 /* ---------- menu ---------- */
 
+/* A menu is a small piece of ink, like the toast and the band: the page
+   stays paper and what you can do to it is the solid thing on top. Inside,
+   everything is re-inked as in .f-inkzone (the remaps there list .f-menu
+   too), groups part by whitespace, and icons hang in a gutter in their
+   meaning's colour. */
 .f-menu {
   position: fixed;
   z-index: 60;
   box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
   padding: 6px;
   border-radius: 12px;
-  background: var(--f-surface);
-  box-shadow: 0 0 0 1px var(--f-line2);
-  color: var(--f-text);
+  background: var(--f-ink);
+  color: var(--f-onInk);
+  box-shadow: 0 10px 28px -14px rgb(0 0 0 / .45);
   font-family: var(--f-sans);
   outline: none;
   animation: f-menuIn 200ms cubic-bezier(.2, .9, .3, 1.15) both;
 }
-.f-menu__item { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; box-sizing: border-box; border-radius: 6px; font-size: 13.5px; text-align: left; animation: f-itemIn 240ms var(--f-out) both; }
-.f-menu__item:hover, .f-menu__item:focus-visible { background: var(--f-psunken, var(--f-sunken)); outline: none; }
-.f-menu__item.is-danger { color: var(--f-accent); }
+.f-menu__item { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 12px 0 10px; box-sizing: border-box; border-radius: 6px; font-size: 13.5px; text-align: left; color: var(--f-text); animation: f-itemIn 240ms var(--f-out) both; }
+.f-menu__item:hover, .f-menu__item:focus-visible { background: var(--f-sunken); outline: none; }
+/* The accent drawn for ink, eased toward the menu's text so it reads on it. */
+.f-menu__item.is-danger { color: color-mix(in srgb, var(--f-accent) 62%, var(--f-text)); }
 .f-menu__item.is-strong { font-weight: 600; }
+.f-menu__lead { flex: none; width: 18px; display: grid; place-items: center; color: var(--f-muted); }
+.f-menu__item.is-danger .f-menu__lead { color: inherit; }
+/* The trash's meaning colour is the accent itself; on ink it takes the item's eased one. */
+.f-menu__item.is-danger .f-menu__lead svg { stroke: currentColor !important; }
 .f-menu__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.f-menu__hint { flex: none; font-size: 12px; color: var(--f-muted); }
-.f-menu__sep { height: 1px; margin: 5px 8px; background: var(--f-line); }
+.f-menu__hint { flex: none; font-size: 12px; color: var(--f-muted); font-variant-numeric: tabular-nums; }
+.f-menu__item.is-danger .f-menu__hint { color: inherit; opacity: .75; }
+.f-menu__keys { font-family: var(--f-sans); }
+@media (hover: none) and (pointer: coarse) { .f-menu__keys { display: none; } }
+/* Groups part by a breath of space, not a rule. */
+.f-menu__check { flex: none; display: grid; color: var(--f-text); }
+.f-menu__sep { height: 6px; }
 
 /* ---------- undo toast ---------- */
 
@@ -1127,7 +1180,8 @@ html[data-skin="folio"] .confirm-sheet__actions .ghost-button { border-radius: 8
 html[data-skin="folio"] .confirm-sheet__actions .primary-button { background: var(--f-ink); color: var(--f-onInk); }
 html[data-skin="folio"] .confirm-sheet__actions .ghost-button.danger { background: var(--f-accent); color: var(--f-onInk); }
 html[data-skin="folio"] .passcode-overlay { background: var(--f-bg); color: var(--f-text); }
-html[data-skin="folio"] .passcode-overlay .ghost-button { border-radius: 8px; }
+html[data-skin="folio"] .passcode-overlay .passcode-cancel { min-height: 36px; padding: 0 16px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--f-muted); font-size: 14px; font-weight: 500; backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-skin="folio"] .passcode-overlay .passcode-cancel:hover:not(:disabled) { background: var(--f-sunken); color: var(--f-text); }
 
 /* =========================================================================
    Responsive
@@ -1253,3 +1307,102 @@ html[data-skin="folio"] { --f-ph: var(--f-h-slate); --f-phi: var(--f-hi-slate); 
 html[data-skin="folio"] .f-page ::selection { background: color-mix(in srgb, color-mix(in srgb, var(--f-ph) 26%, var(--f-surface)) calc(var(--f-chroma) * 100%), var(--f-hl)); }
 /* Search hits are marked like a highlighter: amber, whatever the page. */
 .f-hl { background: color-mix(in srgb, color-mix(in srgb, var(--f-h-amber) 32%, var(--f-surface)) calc(var(--f-chroma) * 100%), var(--f-hl)); }
+
+/* ---------- stable slots (Stable.tsx) ---------- */
+
+/* Every candidate shares the one cell with the real content, so the slot is
+   as wide as the widest of them and what follows it never moves. */
+.f-stable { display: inline-grid; justify-items: start; align-items: end; max-width: 100%; }
+.f-stable > * { grid-area: 1 / 1; min-width: 0; }
+.f-stable__ghost { visibility: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.f-date-title > .f-stable > * { display: flex; align-items: flex-end; }
+/* Tabular digits, so one two-digit candidate stands for them all. */
+.f-stable .f-eyebrow, .f-stable .f-date-title__sub { font-variant-numeric: tabular-nums; }
+/* A week's dates go under its title on a phone; beside it they overflow.
+   A column (not a wrap) so the title's own width, not title + dates,
+   decides whether the arrows fit beside it. */
+@media (max-width: 899px) {
+  .f-calendar .f-date-title > .f-stable > * { flex-direction: column; align-items: flex-start; }
+  .f-date-title__sub { margin-left: 0; line-height: 1.6; }
+}
+
+/* ---------- the passcode screen (PasscodePad on Folio) ----------
+   An open page like the rest: no card, the mark, a serif title, four slots
+   drawn like the ruler's ticks and bare numerals whose ground only shows
+   under the finger. It wears Today's hue, the page it opens onto. */
+.f-login {
+  --f-ph: var(--f-h-amber);
+  --f-phi: var(--f-hi-amber);
+  --f-psunken: color-mix(in srgb, color-mix(in srgb, var(--f-ph) 10%, var(--f-bg)) calc(var(--f-chroma) * 100%), var(--f-sunken));
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: max(28px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom));
+  background: var(--f-bg);
+  color: var(--f-text);
+}
+.f-pin { width: min(280px, 100%); display: flex; flex-direction: column; gap: 30px; }
+.f-pin:focus { outline: none; }
+.f-pin > * { animation: f-land 560ms var(--f-out) both; }
+.f-pin > :nth-child(2) { animation-delay: 60ms; }
+.f-pin > :nth-child(3) { animation-delay: 120ms; }
+.f-pin > :nth-child(4) { animation-delay: 160ms; }
+.f-pin.is-error { animation: f-pinShake 420ms cubic-bezier(.36, .07, .19, .97) both; }
+@keyframes f-pinShake { 0%, 100% { transform: none; } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+
+.f-pin__head { display: flex; flex-direction: column; align-items: flex-start; }
+.f-pin__head .f-logo { margin-bottom: 28px; }
+.f-pin__eyebrow { margin-bottom: 10px; }
+.f-pin__title { margin: 0; font-family: var(--f-serif); font-size: 34px; line-height: 42px; font-weight: 700; color: var(--f-text); }
+.f-pin__sub { margin: 6px 0 0; min-height: 21px; font-size: 14px; line-height: 21px; color: var(--f-muted); transition: color .2s; }
+.f-pin.is-error .f-pin__sub { color: var(--f-accent); }
+
+/* Four ticks: a hairline at rest, a full bar once a digit is in. */
+.f-pin__slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; height: 6px; align-items: end; }
+.f-pin__slots > span {
+  height: 6px;
+  border-radius: 2px;
+  background: var(--f-line2);
+  transform: scaleY(.34);
+  transform-origin: 50% 100%;
+  transition: transform 300ms var(--f-spring), background-color 180ms;
+}
+.f-pin__slots > span.is-on { transform: none; background: color-mix(in srgb, var(--f-ph) calc(var(--f-chroma) * 100%), var(--f-ink)); }
+.f-pin.is-error .f-pin__slots > span.is-on { background: var(--f-accent); }
+
+/* The keys hang their grounds a little past the column, as rows do. */
+.f-pin__keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; margin: 0 -10px; }
+.f-pin__key {
+  height: 62px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-family: var(--f-numf);
+  font-size: 30px;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--f-text);
+}
+@media (hover: hover) { .f-pin__key:hover:not(:disabled) { background: var(--f-psunken); } }
+.f-pin__key:active:not(:disabled) { background: var(--f-psunken); }
+.f-pin__key--word { font-family: var(--f-sans); font-size: 13.5px; color: var(--f-muted); }
+.f-pin__key--word:hover:not(:disabled) { color: var(--f-text); }
+
+/* First run: the setup token is a plain underlined field. */
+.f-pin__extra .pin-setup-token { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; letter-spacing: .04em; color: var(--f-muted); }
+.f-pin__extra .pin-setup-token input {
+  height: 38px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--f-line2);
+  border-radius: 0;
+  background: transparent;
+  color: var(--f-text);
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: normal;
+  outline: none;
+  transition: border-color .2s;
+}
+.f-pin__extra .pin-setup-token input:focus { border-bottom-color: color-mix(in srgb, var(--f-ph) calc(var(--f-chroma) * 100%), var(--f-ink)); }

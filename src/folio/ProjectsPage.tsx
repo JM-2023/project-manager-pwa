@@ -176,6 +176,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     ? [
         {
           label: f.projects.rename,
+          icon: "pen",
           onSelect: () => {
             window.setTimeout(() => {
               nameRef.current?.focus();
@@ -185,6 +186,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
         },
         {
           label: f.projects.archive,
+          icon: "archive",
           hint: f.projects.archiveHint,
           onSelect: () => {
             onArchiveProject(selProject);
@@ -194,6 +196,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
         },
         {
           label: confirmDelete ? f.projects.confirmDelete : f.projects.delete,
+          icon: "trash",
           hint: confirmDelete ? f.projects.deleteHint(purgeCount) : undefined,
           danger: true,
           strong: confirmDelete,

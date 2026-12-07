@@ -22,6 +22,11 @@ export interface FolioPalette {
 }
 
 export const FOLIO_PALETTES: readonly FolioPalette[] = [
+  // Spectrum: a warm white page and deep indigo ink, so the hues sit on
+  // something quiet; the accent is a brick red kept for blockers. The hues
+  // themselves are one equal-lightness set in folio.css (see folio/hue.ts).
+  // The default, so it leads the list.
+  { id: "spectrum", p: "#1F2438", t: "#F6F4EF", a: "#B0423F", chroma: true },
   { id: "green", p: "#14362B", t: "#F4EFE6", a: "#A44228" },
   { id: "morocco", p: "#0F4C5C", t: "#F2E2CE", a: "#C84B31" },
   { id: "byzantine", p: "#361D32", t: "#F6EBD8", a: "#C48B28" },
@@ -33,12 +38,11 @@ export const FOLIO_PALETTES: readonly FolioPalette[] = [
   // Neutral: a true grey ground (no warm or cool cast), graphite ink, and
   // one colour, cobalt. Cobalt keeps its contrast on the grey, on the
   // graphite band and in dark; orange and red faded on one of the three.
-  { id: "neutral", p: "#242424", t: "#EDEDED", a: "#2F55C0" },
-  // Spectrum: a warm white page and deep indigo ink, so the hues sit on
-  // something quiet; the accent is a brick red kept for blockers. The hues
-  // themselves are one equal-lightness set in folio.css (see folio/hue.ts).
-  { id: "spectrum", p: "#1F2438", t: "#F6F4EF", a: "#B0423F", chroma: true }
+  { id: "neutral", p: "#242424", t: "#EDEDED", a: "#2F55C0" }
 ];
+
+/** What a device that never picked a palette sees (theme-init.js falls back to the same). */
+export const DEFAULT_PALETTE_ID = "spectrum";
 
 export type FolioPaletteId = (typeof FOLIO_PALETTES)[number]["id"];
 
@@ -122,5 +126,9 @@ export function folioTokens(P: FolioPalette, dark: boolean): FolioTokens {
 }
 
 export function paletteById(id: string | null | undefined): FolioPalette {
-  return FOLIO_PALETTES.find((palette) => palette.id === id) ?? FOLIO_PALETTES[0];
+  return (
+    FOLIO_PALETTES.find((palette) => palette.id === id) ??
+    FOLIO_PALETTES.find((palette) => palette.id === DEFAULT_PALETTE_ID) ??
+    FOLIO_PALETTES[0]
+  );
 }

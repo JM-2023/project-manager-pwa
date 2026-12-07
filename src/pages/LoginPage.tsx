@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { PasscodePad } from "../components/PasscodePad";
 import { getAuthStatus } from "../lib/api";
 import { useI18n, type Messages } from "../lib/i18n";
+import { useSkin } from "../lib/skin";
+import { todayDate, weekdayLong } from "../lib/dates";
+import { useFolioStrings } from "../folio/strings";
 
 interface LoginPageProps {
   onLogin: (password: string) => Promise<void>;
@@ -22,6 +25,8 @@ function phaseCopy(m: Messages, phase: Phase): { title: string; subtitle: string
 
 export function LoginPage({ onLogin, onSetup }: LoginPageProps) {
   const { m } = useI18n();
+  const { f, lang } = useFolioStrings();
+  const skin = useSkin();
   const [phase, setPhase] = useState<Phase>("login");
   const [firstPin, setFirstPin] = useState("");
   const [setupToken, setSetupToken] = useState("");
@@ -102,8 +107,11 @@ export function LoginPage({ onLogin, onSetup }: LoginPageProps) {
   const copy = phaseCopy(m, phase);
   const subtitle = error ? (notice ?? m.login.wrongPasscode) : copy.subtitle;
 
+  const today = todayDate();
+  const eyebrow = `${f.calendar.monthDay(Number(today.slice(5, 7)), Number(today.slice(8, 10)))} · ${weekdayLong(today, lang)}`;
+
   return (
-    <main className="login-screen" aria-label={m.login.keypadAria}>
+    <main className={skin === "folio" ? "f-login" : "login-screen"} aria-label={m.login.keypadAria}>
       <PasscodePad
         icon={<LockKeyhole size={26} aria-hidden="true" />}
         title={copy.title}
@@ -117,6 +125,7 @@ export function LoginPage({ onLogin, onSetup }: LoginPageProps) {
         }}
         onComplete={handleComplete}
         autofillEmail={phase === "login" ? "owner@project-manager.local" : undefined}
+        eyebrow={eyebrow}
         extra={
           phase !== "login" && setupTokenRequired ? (
             <label className="pin-setup-token">

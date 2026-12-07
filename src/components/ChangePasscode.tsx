@@ -46,6 +46,10 @@ export function ChangePasscode({ onClose, closing, onExited }: ChangePasscodePro
     // Native modality moves focus inside, makes the background inert, and
     // restores the opener's focus when the closing animation has finished.
     dialog.showModal();
+    // showModal focuses the first key, which then wears a focus ring; the
+    // pad itself takes focus where it offers to (digits come in from the
+    // window's keydown either way).
+    dialog.querySelector<HTMLElement>("[data-initial-focus]")?.focus({ preventScroll: true });
     return () => {
       dialog.close();
       document.body.style.overflow = previousOverflow;

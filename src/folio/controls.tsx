@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { Icon, type IconName } from "./Icon";
 import { Mark, type MarkKind } from "./progressParts";
 
 /* ---------- layers: one dismiss per tap, one per Escape ----------
@@ -75,7 +76,11 @@ export function useDismiss(active: boolean, refs: Array<RefObject<Element | null
 
 export interface MenuItem {
   label: string;
+  /** Hangs in the gutter before the label, in its meaning's colour. */
+  icon?: IconName;
   hint?: string;
+  /** A keyboard shortcut; hidden where there is no keyboard to press it. */
+  keys?: string;
   danger?: boolean;
   strong?: boolean;
   separatorBefore?: boolean;
@@ -112,10 +117,12 @@ export function Menu({
       if (!anchor || !menuRef.current) return;
       const r = anchor.getBoundingClientRect();
       const h = menuRef.current.offsetHeight;
+      // At least `width`, wider when a language needs it (no clipped labels).
+      const w = menuRef.current.offsetWidth;
       const vw = document.documentElement.clientWidth;
       const vh = window.innerHeight;
-      let x = align === "end" ? r.right - width : r.left;
-      x = Math.max(8, Math.min(vw - width - 8, x));
+      let x = align === "end" ? r.right - w : r.left;
+      x = Math.max(8, Math.min(vw - w - 8, x));
       const up = r.bottom + 6 + h > vh - 8 && r.top - 6 - h > 8;
       const y = up ? r.top - 6 - h : r.bottom + 6;
       setPos({ x, y, up });
@@ -152,7 +159,7 @@ export function Menu({
   }, [anchor]);
 
   function onMenuKey(event: ReactKeyboardEvent) {
-    const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? []);
+    const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem], [role=menuitemradio]") ?? []);
     if (!buttons.length) return;
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -164,18 +171,21 @@ export function Menu({
     }
   }
 
+  // Icons and marks hang in a gutter of their own, so every label starts on
+  // one line whether or not its item has one.
+  const gutter = items.some((item) => item.icon || item.mark);
   let n = 0;
   return createPortal(
     <div
       ref={menuRef}
-      className="f-menu"
+      className={`f-menu${gutter ? " has-gutter" : ""}`}
       role="menu"
       aria-label={label}
       tabIndex={-1}
       data-f-layer=""
       onKeyDown={onMenuKey}
       style={{
-        width,
+        minWidth: width,
         left: pos?.x ?? -9999,
         top: pos?.y ?? 0,
         transformOrigin: `${align === "end" ? "100%" : "0"} ${pos?.up ? "100%" : "0"}`,
@@ -189,7 +199,8 @@ export function Menu({
             {item.separatorBefore ? <div className="f-menu__sep" /> : null}
             <button
               type="button"
-              role="menuitem"
+              role={item.checked !== undefined ? "menuitemradio" : "menuitem"}
+              aria-checked={item.checked !== undefined ? item.checked : undefined}
               className={`f-btn f-menu__item${item.danger ? " is-danger" : ""}${item.strong ? " is-strong" : ""}`}
               style={{ animationDelay: `${delay}ms` }}
               onClick={() => {
@@ -197,9 +208,21 @@ export function Menu({
                 if (!item.keepOpen) closeRef.current();
               }}
             >
-              {item.mark ? <Mark kind={item.mark} size={10} /> : null}
+              {gutter ? (
+                <span className="f-menu__lead" aria-hidden="true">
+                  {item.icon ? <Icon name={item.icon} size={16} stroke={1.8} /> : item.mark ? <Mark kind={item.mark} size={10} /> : null}
+                </span>
+              ) : null}
               <span className="f-menu__label">{item.label}</span>
-              {item.checked ? <span className="f-menu__hint">✓</span> : item.hint ? <span className="f-menu__hint">{item.hint}</span> : null}
+              {item.checked ? (
+                <span className="f-menu__check" aria-label="✓">
+                  <Icon name="check" size={15} stroke={2.1} />
+                </span>
+              ) : item.hint ? (
+                <span className="f-menu__hint">{item.hint}</span>
+              ) : item.keys ? (
+                <kbd className="f-menu__hint f-menu__keys">{item.keys}</kbd>
+              ) : null}
             </button>
           </div>
         );

@@ -414,7 +414,7 @@ button.f-status:hover { background: var(--f-sunken); }
    Today
    ========================================================================= */
 
-.f-today__top { display: flex; flex-wrap: wrap; gap: 16px; }
+.f-today__top { display: flex; flex-wrap: wrap; gap: 16px; container: ftop / inline-size; }
 .f-band {
   flex: 2 1 460px;
   min-width: 0;
@@ -464,6 +464,11 @@ button.f-status:hover { background: var(--f-sunken); }
 .f-week__bar { position: absolute; left: 50%; bottom: 0; width: 22px; max-width: 100%; transform: translateX(-50%); border-radius: 2px 2px 0 0; transition: height 560ms cubic-bezier(.3, 1.35, .5, 1), background-color 300ms; }
 .f-week__val { position: absolute; left: 0; right: 0; text-align: center; font-size: 11.5px; line-height: 1; transition: bottom 560ms cubic-bezier(.3, 1.35, .5, 1), color 300ms; }
 .f-week__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; font-size: 11.5px; text-align: center; }
+/* The 7-day chart sits beside the band or not at all: where the two can't
+   share a row (a narrow or zoomed window) it steps aside instead of pushing
+   the day's tasks a screen further down. 760 ≈ the band's 460 + the
+   chart's 280 + the gap, so it never wraps. */
+@container ftop (max-width: 760px) { .f-week { display: none; } }
 
 /* ---------- task list ---------- */
 
@@ -533,6 +538,10 @@ button.f-status:hover { background: var(--f-sunken); }
 .f-row__meta { display: flex; align-items: center; gap: 12px; max-width: 100%; font-size: 12.5px; line-height: 18px; color: var(--f-muted); white-space: nowrap; overflow: hidden; }
 .f-row__proj, .f-row__note, .f-imp { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .f-row__proj { overflow: hidden; text-overflow: ellipsis; }
+/* In a tight meta line the project's name gives way, with an ellipsis; the
+   short labels and the colour mark keep their size, so nothing is cut
+   mid-word ("No Projec", "Maintai"). */
+.f-row__proj > :not(.f-ellipsis), .f-imp, .f-row__note { flex: none; }
 .f-row__snippet { display: none; align-items: center; gap: 6px; max-width: 100%; font-size: 12.5px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .f-row__col { min-width: 0; font-size: 13px; line-height: 19px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; transition: opacity 240ms 200ms; }
 .f-row.is-open .f-row__col { transition-delay: 0ms; }
@@ -644,7 +653,7 @@ button.f-status:hover { background: var(--f-sunken); }
 .f-arch__row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 4px 0 var(--f-hang); }
 .f-arch__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
 
-.f-projects__detail { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.f-projects__detail { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; scroll-margin-top: 24px; }
 .f-pdetail__head { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .f-pdetail__name { flex: 1; min-width: 0; font-family: var(--f-serif); font-size: 26px; font-weight: 700; line-height: 36px; color: var(--f-text); }
 input.f-pdetail__name { border-radius: 4px; }
@@ -663,15 +672,30 @@ input.f-pdetail__name:focus { box-shadow: 0 1.5px 0 var(--f-ink); }
 .f-csum__mix .f-mix__bar { flex: none; }
 .f-mix__bar > span { flex: 0 1 0; min-width: 0; border-radius: 2px; transition: flex-grow 520ms var(--f-out); }
 .f-mix__key { display: inline-flex; align-items: center; gap: 6px; }
-.f-otable { margin-inline: calc(-1 * var(--f-hang)); }
-.f-orow { display: grid; grid-template-columns: minmax(0, 1.5fr) 56px 56px 64px 56px 80px minmax(150px, 230px); column-gap: 12px; align-items: center; width: 100%; min-height: 56px; padding: 0 var(--f-hang); box-sizing: border-box; border-radius: 12px; text-align: left; font-size: 13.5px; }
+.f-otable { margin-inline: calc(-1 * var(--f-hang)); container: otable / inline-size; }
+.f-orow { display: grid; grid-template-columns: minmax(0, 1.5fr) 56px 56px 64px 56px 80px minmax(208px, 230px); column-gap: 12px; align-items: center; width: 100%; min-height: 56px; padding: 0 var(--f-hang); box-sizing: border-box; border-radius: 12px; text-align: left; font-size: 13.5px; }
 button.f-orow:hover { background: var(--f-sunken); }
 .f-orow--head { min-height: 32px; font-size: 12px; color: var(--f-muted); }
+.f-orow--head > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .f-orow__name { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; }
 .f-orow__name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .f-orow__w { display: flex; align-items: center; gap: 12px; }
 .f-orow__w .f-strip { flex: 1; justify-content: space-between; }
 .f-orow__w .f-num { width: 38px; text-align: right; }
+/* Narrower tables (a slim window, a zoomed page) keep the project's name
+   readable: "output" and "last moved" go first, then "blocked" and the
+   strip, leaving tasks, done and the weighted number. */
+@container otable (max-width: 760px) {
+  /* The weighted cell needs 208px: 40 ticks of 2px with 2px gaps, the gap and the number. */
+  .f-orow { grid-template-columns: minmax(0, 1fr) 44px 44px 56px 208px; }
+  .f-orow > :nth-child(4), .f-orow > :nth-child(6) { display: none; }
+}
+@container otable (max-width: 520px) {
+  .f-orow { grid-template-columns: minmax(0, 1fr) 40px 40px 72px; column-gap: 10px; }
+  .f-orow > :nth-child(5) { display: none; }
+  .f-orow__w .f-strip { display: none; }
+  .f-orow__w .f-num { width: auto; }
+}
 .f-ptasks { display: flex; flex-direction: column; margin-inline: calc(-1 * var(--f-hang)); container-type: inline-size; container-name: flist; }
 .f-ptasks__head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 10px 10px var(--f-hang); }
 /* Wraps when narrow (English labels, a slim detail column): the title keeps
@@ -867,11 +891,12 @@ button.f-orow:hover { background: var(--f-sunken); }
 .f-skin[aria-checked="true"] .f-skin__radio { box-shadow: inset 0 0 0 4.5px var(--f-ink); }
 .f-skin__text { display: flex; flex-direction: column; gap: 1px; }
 .f-skin__name { font-size: 13.5px; font-weight: 600; }
-.f-swatches { display: grid; grid-template-columns: repeat(6, 48px); gap: 12px; }
-.f-sw { position: relative; width: 48px; height: 48px; padding: 4px; box-sizing: border-box; border-radius: 12px; transition: box-shadow 240ms, transform 180ms var(--f-spring); }
+/* One row of swatches that shrinks with the column (a narrow window) instead of pushing it wider. */
+.f-swatches { display: grid; grid-template-columns: repeat(var(--n, 7), minmax(0, 48px)); gap: 12px; min-width: 0; }
+.f-sw { position: relative; width: 100%; max-width: 48px; height: auto; padding: 4px; box-sizing: border-box; border-radius: 12px; transition: box-shadow 240ms, transform 180ms var(--f-spring); }
 .f-sw:active { transform: scale(.94); }
 .f-sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--f-bg), 0 0 0 3.5px var(--f-ink); }
-.f-sw > span { display: flex; flex-direction: column; width: 40px; height: 40px; border-radius: 8px; overflow: hidden; }
+.f-sw > span { display: flex; flex-direction: column; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; }
 .f-statgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; padding: 8px 0 18px; }
 .f-statgrid__cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .f-statgrid__v { display: flex; align-items: baseline; font-size: 24px; line-height: 1.1; }
@@ -949,12 +974,18 @@ html[data-skin="folio"] .passcode-overlay .ghost-button { border-radius: 8px; }
   .f-calendar__aside { width: 300px; }
   .f-search__preview { width: 300px; }
 }
+/* A narrow (or zoomed) window on the sidebar layout: the project list goes
+   above its detail, as on a phone, so the detail keeps a full row instead of
+   a sliver beside the list (ProjectsPage then scrolls a new pick into view). */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .f-projects__layout { flex-direction: column; align-items: stretch; gap: 20px; }
+  .f-projects__side { width: calc(100% + 2 * var(--f-hang)); margin-inline: calc(-1 * var(--f-hang)); }
+}
 @media (max-width: 1100px) {
   .f-calendar__layout, .f-search__layout { flex-wrap: wrap; }
   .f-calendar__aside { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .f-search__preview { display: none; }
   .f-year { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .f-orow { grid-template-columns: minmax(0, 1.5fr) 48px 48px 56px 48px 72px minmax(110px, 160px); }
 }
 @media (max-width: 899px) {
   .f-h1 { font-size: 30px; line-height: 38px; }
@@ -981,10 +1012,6 @@ html[data-skin="folio"] .passcode-overlay .ghost-button { border-radius: 8px; }
   .f-psum__num { font-size: 56px; }
   .f-psum__stats { min-width: 0; flex-basis: 100%; }
   .f-psum__v { font-size: 22px; }
-  .f-otable { overflow-x: auto; }
-  .f-orow { grid-template-columns: minmax(120px, 1fr) 40px 40px 72px; }
-  .f-orow > :nth-child(4), .f-orow > :nth-child(5), .f-orow > :nth-child(6) { display: none; }
-  .f-orow__w .f-strip { display: none; }
   .f-newtask { gap: 10px; padding: 0 6px 0 var(--f-hang); }
   .f-newtask .f-in { flex-basis: 0; font-size: 16px; }
   .f-dcell { height: 62px; padding: 6px 5px; gap: 2px; }
@@ -1010,9 +1037,8 @@ html[data-skin="folio"] .passcode-overlay .ghost-button { border-radius: 8px; }
   .f-statgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 6px 0 14px; }
   .f-skins { width: 100%; }
   .f-skin { flex: 1 1 140px; width: auto; }
-  .f-swatches { grid-template-columns: repeat(6, minmax(0, 44px)); gap: 8px; }
-  .f-sw { width: 44px; height: 44px; }
-  .f-sw > span { width: 36px; height: 36px; }
+  .f-swatches { grid-template-columns: repeat(var(--n, 7), minmax(0, 44px)); gap: 6px; }
+  .f-sw { max-width: 44px; }
   .f-fbox { height: 50px; padding: 0 10px 0 14px; }
   .f-fbox__in { font-size: 16px; }
   /* No preview beside them on a phone: results hang like every other list. */

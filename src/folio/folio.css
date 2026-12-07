@@ -108,16 +108,16 @@ html[data-skin="folio"] ::selection { background: var(--f-hl); }
   --f-h-olive: #798941; --f-hi-olive: #c5d88d;
   --f-h-orange: #bd7036; --f-hi-orange: #f7b385;
   --f-h-slate: #7a808e; --f-hi-slate: #a5abb8;
-  /* The phone page lifted over the drawer: the shade it casts, a veil of
-     light on it (raised surfaces read lighter in the dark) and its lit edge. */
+  /* The phone page lifted over the drawer: the drawer beneath is the lit
+     one, the lifted page is shaded and casts its shadow onto the drawer. */
+  --f-drawerBg: color-mix(in srgb, var(--f-bg) 35%, #fff);
   --f-liftShade: rgb(38 30 20 / .3);
-  --f-liftVeil: rgb(255 255 255 / 0);
-  --f-liftRim: rgb(255 255 255 / 0);
+  --f-liftVeil: color-mix(in srgb, var(--f-dim) 22%, transparent);
 }
 :root[data-theme="dark"] {
+  --f-drawerBg: var(--f-surface);
   --f-liftShade: rgb(0 0 0 / .72);
-  --f-liftVeil: rgb(255 255 255 / .06);
-  --f-liftRim: rgb(255 255 255 / .1);
+  --f-liftVeil: rgb(0 0 0 / .42);
   --f-h-teal: #7ad2d6; --f-hi-teal: #1d878c;
   --f-h-vermilion: #f6a78f; --f-hi-vermilion: #b85c40;
   --f-h-jade: #8bd8ab; --f-hi-jade: #388a60;
@@ -132,9 +132,9 @@ html[data-skin="folio"] ::selection { background: var(--f-hl); }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --f-drawerBg: var(--f-surface);
     --f-liftShade: rgb(0 0 0 / .72);
-    --f-liftVeil: rgb(255 255 255 / .06);
-    --f-liftRim: rgb(255 255 255 / .1);
+    --f-liftVeil: rgb(0 0 0 / .42);
     --f-h-teal: #7ad2d6; --f-hi-teal: #1d878c;
     --f-h-vermilion: #f6a78f; --f-hi-vermilion: #b85c40;
     --f-h-jade: #8bd8ab; --f-hi-jade: #388a60;
@@ -216,10 +216,19 @@ html.f-recolor *::after {
   --f-h-slate: var(--f-hi-slate);
 }
 /* A selection that moves like a light (useSelectionGlide): a zero-size
-   point carries the centre, the blob is the shape around it. */
-.f-glide { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
+   point carries the centre, the blob is the shape around it.
+   A filled glide sits under everything in its host, and the host
+   (.f-glideHost) is its own stacking context, so the rows' text is painted
+   in the host's foreground layer, always above the glide. While it flies
+   the glide is a composited layer, and with the glide as an ordinary
+   positioned sibling iOS Safari decided the overlap wrongly and drew the
+   colour over the text until the flight ended. */
+.f-glideHost { isolation: isolate; }
+.f-glide { position: absolute; z-index: -1; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
 .f-glide__blob { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border-radius: 12px; background: var(--f-sel); overflow: hidden; }
 .f-glide__glow { position: absolute; inset: 0; border-radius: inherit; background: var(--f-ink); opacity: 0; }
+/* The calendar's ring has to pass over the cells' own grounds, so it rides
+   above them; it is only a hollow line, with no fill to cover the digits. */
 .f-glide--ring { z-index: 2; }
 .f-glide--ring .f-glide__blob { background: transparent; box-shadow: inset 0 0 0 1.5px var(--f-ink); }
 .f-h1 { margin: 0; font-family: var(--f-serif); font-size: 34px; line-height: 44px; font-weight: 700; color: var(--f-text); }
@@ -304,7 +313,7 @@ html[data-skin="folio"] .f-page.page-content {
   display: flex;
   flex-direction: column;
   gap: 28px;
-  background: var(--f-side);
+  background: var(--f-drawerBg);
   transform-origin: 0 50%;
 }
 .f-drawer__head { display: flex; align-items: center; gap: 12px; padding-left: 4px; transition: opacity .4s, transform .56s var(--f-out); }
@@ -326,11 +335,9 @@ html[data-skin="folio"] .f-page.page-content {
 .f-stage { position: relative; min-height: 100vh; background: var(--f-bg); }
 .f-app--phone.is-pinned .f-stage { position: absolute; inset: 0; overflow: hidden; will-change: transform; }
 .f-stage__inner { box-sizing: border-box; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
-/* Lifted, the page is lit, not dimmed (a darkened page reads as sunk): in
-   the dark it takes a veil of light and a lit left edge; in both it casts
-   its shade onto the drawer beneath (.f-stage__shadow, which moves with it
-   outside the page's own clip). */
-.f-stage__dim { position: absolute; inset: 0; background: var(--f-liftVeil); box-shadow: inset 1px 0 0 var(--f-liftRim); pointer-events: none; opacity: 0; }
+/* Lifted, the page is shaded over a lit drawer and casts its shadow onto
+   it (.f-stage__shadow, which moves with the page outside its own clip). */
+.f-stage__dim { position: absolute; inset: 0; background: var(--f-liftVeil); pointer-events: none; opacity: 0; }
 .f-stage__shadow {
   position: absolute;
   inset: 0;

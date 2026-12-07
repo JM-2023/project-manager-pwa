@@ -306,9 +306,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
   );
   const dayRing = (
     <span ref={glide.slabRef} className="f-glide f-glide--ring" aria-hidden="true">
-      <span ref={glide.blobRef} className="f-glide__blob">
-        <span ref={glide.glowRef} className="f-glide__glow" />
-      </span>
+      <span ref={glide.blobRef} className="f-glide__blob" />
     </span>
   );
 

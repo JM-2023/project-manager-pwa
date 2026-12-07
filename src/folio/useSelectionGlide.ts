@@ -12,6 +12,12 @@ import { glideSelection, type GlideBox } from "./motion";
  * (offset-based, so zoom and transforms don't skew it), or null to hide it.
  * When `scope` changes (a new period, a new result list) the highlight jumps
  * to its new place and fades in instead of travelling.
+ *
+ * The container of a filled highlight must carry `f-glideHost`: the glide
+ * paints under the container's content (z-index -1), which only stays inside
+ * the container when the container is its own stacking context. Without it
+ * the colour would sink under the page. The ring variant (`f-glide--ring`)
+ * rides above its cells instead and has no glow element.
  */
 export function useSelectionGlide(selKey: string | null, measure: () => GlideBox | null, scope: unknown = null) {
   const slabRef = useRef<HTMLSpanElement | null>(null);

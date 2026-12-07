@@ -318,7 +318,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
         <div className="f-projects__side">
           <nav
             ref={listRef}
-            className="f-plist"
+            className="f-plist f-glideHost"
             aria-label={f.projects.listAria}
             style={{ "--f-ph": `var(--f-h-${markHue(detailMark) ?? "blue"})` } as CSSProperties}
           >

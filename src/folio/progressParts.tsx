@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import type { TaskImportance, TaskProgress } from "../lib/progress";
 import { buildSwatchMap, PROJECT_COLORS } from "../lib/projectColor";
 import type { Project } from "../lib/types";
+import { hue, hueSoft, IMPORTANCE, PROGRESS, PROJECT_HUES, type Hue } from "./hue";
 import { useFolioStrings } from "./strings";
 
 /* ---------- a progress change, shared by the ring and the cells ---------- */
@@ -79,7 +80,7 @@ export function Ring({
           key={i}
           d={d}
           style={{
-            stroke: pct >= (i + 1) * 25 ? "var(--f-ink)" : "var(--f-line2)",
+            stroke: pct >= (i + 1) * 25 ? hue(PROGRESS, "var(--f-ink)") : "var(--f-line2)",
             transition: `stroke 200ms ${cellDelay(i + 1, change)}ms`
           }}
         />
@@ -88,9 +89,9 @@ export function Ring({
         cx="13"
         cy="13"
         r="11.1"
-        fill="var(--f-ink)"
         stroke="none"
         style={{
+          fill: hue(PROGRESS, "var(--f-ink)"),
           transformOrigin: "13px 13px",
           transform: `scale(${done ? 1 : 0})`,
           transition: `transform 380ms cubic-bezier(.3,1.55,.5,1) ${done ? dd + 40 : 0}ms`
@@ -171,8 +172,11 @@ export function Cells({
       {[1, 2, 3, 4].map((j) => {
         const now = pct >= j * 25;
         const next = preview === null ? now : preview.v >= j * 25;
-        const bg = now && next ? "var(--f-ink)" : now ? "var(--f-cellClear)" : next ? "var(--f-cellFill)" : "transparent";
-        const ring = now && next ? "var(--f-ink)" : now ? "var(--f-cellClear)" : next ? "var(--f-cellFill)" : "var(--f-line2)";
+        const full = hue(PROGRESS, "var(--f-ink)");
+        const leaving = hueSoft(PROGRESS, 30, "var(--f-cellClear)");
+        const coming = hueSoft(PROGRESS, 55, "var(--f-cellFill)");
+        const bg = now && next ? full : now ? leaving : next ? coming : "transparent";
+        const ring = now && next ? full : now ? leaving : next ? coming : "var(--f-line2)";
         const target = (pct === j * 25 ? (j - 1) * 25 : j * 25) as TaskProgress;
         const delay = cellDelay(j, change);
         const style: CSSProperties = {
@@ -223,8 +227,8 @@ export function MiniCells({ pct, w = 14, h = 6 }: { pct: number; w?: number; h?:
             style={{
               width: w,
               height: h,
-              background: on ? "var(--f-ink)" : "transparent",
-              boxShadow: `inset 0 0 0 1px ${on ? "var(--f-ink)" : "var(--f-line2)"}`
+              background: on ? hue(PROGRESS, "var(--f-ink)") : "transparent",
+              boxShadow: `inset 0 0 0 1px ${on ? hue(PROGRESS, "var(--f-ink)") : "var(--f-line2)"}`
             }}
           />
         );
@@ -245,7 +249,7 @@ export function ImpBars({ imp, token }: { imp: TaskImportance; token?: number })
           key={i}
           style={{
             height: [4.5, 7, 10][i - 1],
-            background: i <= n ? "var(--f-ink)" : "var(--f-line2)",
+            background: i <= n ? hue(IMPORTANCE[imp], "var(--f-ink)") : "var(--f-line2)",
             animation: token && i <= n ? `f-barRise${parity} 420ms cubic-bezier(.3,1.3,.5,1) ${(i - 1) * 60}ms both` : "none"
           }}
         />
@@ -273,25 +277,43 @@ export function useChangeToken(value: unknown): number {
 
 /* ---------- project marks ---------- */
 
-export type MarkKind = "ink" | "accent" | "mark2" | "mark3" | "none" | "all";
-const CYCLE: MarkKind[] = ["ink", "accent", "mark2", "mark3"];
+/**
+ * A project's mark: `p<n>` is its swatch's place in the project palette.
+ * Ink palettes fold that onto four marks (ink, accent and two mixes); the
+ * colourful one gives each of the ten its own hue.
+ */
+export type MarkKind = "ink" | "none" | "all" | `p${number}`;
+const CYCLE = ["ink", "accent", "mark2", "mark3"] as const;
 
-/** A stable mark per project: its swatch's place in the palette, folded onto four marks. */
-export function buildMarkMap(...lists: Project[][]): Map<string, MarkKind> {
+/** A stable mark per project: its swatch's place in the palette. */
+export function buildMarkMap(...lists: Array<Pick<Project, "id" | "color">>[]): Map<string, MarkKind> {
   const swatches = buildSwatchMap(...lists);
   const marks = new Map<string, MarkKind>();
   let fallback = 0;
   for (const [id, color] of swatches) {
     const index = PROJECT_COLORS.findIndex((c) => c.toLowerCase() === color.toLowerCase());
-    marks.set(id, CYCLE[(index >= 0 ? index : fallback++) % CYCLE.length]);
+    marks.set(id, `p${index >= 0 ? index : fallback++}`);
   }
   return marks;
 }
 
+/** The hue a mark stands for in the colourful palette, if it is a project's. */
+export function markHue(kind: MarkKind): Hue | null {
+  if (kind[0] !== "p") return null;
+  return PROJECT_HUES[Number(kind.slice(1)) % PROJECT_HUES.length];
+}
+
+/** The colour a mark paints with, in the current palette. */
+export function markColor(kind: MarkKind): string {
+  const h = markHue(kind);
+  if (!h) return "var(--f-ink)";
+  return hue(h, `var(--f-${CYCLE[Number(kind.slice(1)) % CYCLE.length]})`);
+}
+
 export function Mark({ kind, size = 8 }: { kind: MarkKind; size?: number }) {
   const style: CSSProperties = { width: size, height: size };
-  if (kind === "all") style.background = "conic-gradient(var(--f-accent) 0 25%, var(--f-ink) 0 50%, var(--f-mark2) 0 75%, var(--f-mark3) 0)";
+  if (kind === "all") style.background = `conic-gradient(${markColor("p1")} 0 25%, ${markColor("p0")} 0 50%, ${markColor("p2")} 0 75%, ${markColor("p3")} 0)`;
   else if (kind === "none") style.border = "1.25px dashed var(--f-muted)";
-  else style.background = `var(--f-${kind})`;
+  else style.background = markColor(kind);
   return <span className="f-mark" style={style} aria-hidden="true" />;
 }

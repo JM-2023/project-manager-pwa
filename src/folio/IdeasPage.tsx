@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { importancePriority } from "../lib/progress";
 import { useToday } from "../lib/useToday";
 import type { NextIdea, NextProject, Task } from "../lib/types";
@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from "./controls";
 import { Icon } from "./Icon";
 import { flyCard } from "./motion";
 import { Odometer } from "./Odometer";
+import { buildMarkMap, markHue } from "./progressParts";
 import { useFolioStrings } from "./strings";
 
 export type HeldIdeaDelete = (idea: NextIdea, message: string, alsoUndo?: () => void) => void;
@@ -130,6 +131,7 @@ function IdeaRow({
 
 function Group({
   group,
+  hueVar,
   ideas,
   flash,
   focusName,
@@ -143,6 +145,8 @@ function Group({
   rowRef
 }: {
   group: NextProject;
+  /** The group's own hue for the colourful palette (a var(--f-h-…)). */
+  hueVar: string;
   ideas: NextIdea[];
   flash: Map<string, number>;
   focusName: boolean;
@@ -212,7 +216,7 @@ function Group({
   ];
 
   return (
-    <section className="f-igroup f-land" aria-label={group.name}>
+    <section className="f-igroup f-land" aria-label={group.name} style={{ "--f-ph": hueVar } as CSSProperties}>
       <div className="f-igroup__head">
         <input
           ref={nameRef}
@@ -376,6 +380,9 @@ export function FolioIdeas(props: TaskPageProps & { initialIdeaId: string | null
   const ideaCount = nextIdeas.length;
   const eyebrow = f.ideas.eyebrow(ideaCount, nextProjects.length);
 
+  // Each group keeps a colour of its own, the way projects do.
+  const groupMarks = useMemo(() => buildMarkMap(nextProjects), [nextProjects]);
+
   return (
     <main className="page-content f-page f-ideas">
       <header className="f-head">
@@ -405,6 +412,7 @@ export function FolioIdeas(props: TaskPageProps & { initialIdeaId: string | null
             <Group
               key={group.id}
               group={group}
+              hueVar={`var(--f-h-${markHue(groupMarks.get(group.id) ?? "ink") ?? "violet"})`}
               ideas={byGroup.get(group.id) ?? []}
               flash={flash}
               focusName={focusGroup === group.id}

@@ -1,3 +1,4 @@
+import { pageHue } from "./hue";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type TextareaHTMLAttributes } from "react";
 import { formatDayLabel } from "../lib/dates";
 import { useSpringDisclosure } from "../lib/disclosure";
@@ -105,7 +106,7 @@ function Field({
         className="f-fld__ul"
         aria-hidden="true"
         style={{
-          background: accent ? "var(--f-accent)" : "var(--f-ink)",
+          background: accent ? "var(--f-accent)" : pageHue("var(--f-ink)"),
           transform: `scaleX(${focus ? 1 : 0})`,
           transformOrigin: `${Math.round(ox)}px 50%`
         }}

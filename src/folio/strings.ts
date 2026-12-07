@@ -207,7 +207,7 @@ const zh = {
     skinHint: "经典是原来的样子；Folio 用侧栏、刻度尺和更少的圆角。任务数据不变。",
     skins: { classic: ["经典", "纸面、卡片与底部导航"], folio: ["Folio", "侧栏、刻度尺与墨色"] },
     palette: "配色",
-    paletteHint: "八套配色，深浅两种主题都按同一套算法推出。",
+    paletteHint: "九套配色，深浅两种主题都按同一套算法推出；「缤纷色谱」给每个页面、项目和图标各配一种颜色。",
     paletteNames: {
       green: "英伦复古绿",
       morocco: "摩洛哥海岸",
@@ -216,7 +216,8 @@ const zh = {
       mineral: "东方矿物色",
       nordic: "北欧画廊风",
       prussian: "普鲁士蓝调",
-      neutral: "中性灰调"
+      neutral: "中性灰调",
+      spectrum: "缤纷色谱"
     } as Record<string, string>,
     theme: "主题",
     themeHint: "「系统」跟随设备的深浅设置。",
@@ -460,7 +461,7 @@ const en: FolioStrings = {
     skinHint: "Classic is the original look; Folio uses a sidebar, rulers and fewer rounded corners. Your data stays the same.",
     skins: { classic: ["Classic", "Paper, cards and a bottom dock"], folio: ["Folio", "Sidebar, rulers and ink"] },
     palette: "Palette",
-    paletteHint: "Eight palettes; light and dark are derived by the same rules.",
+    paletteHint: "Nine palettes; light and dark are derived by the same rules. Spectrum gives every page, project and icon a colour of its own.",
     paletteNames: {
       green: "British Racing",
       morocco: "Moroccan Coast",
@@ -469,7 +470,8 @@ const en: FolioStrings = {
       mineral: "Eastern Mineral",
       nordic: "Nordic Gallery",
       prussian: "Prussian Blue",
-      neutral: "Neutral Grey"
+      neutral: "Neutral Grey",
+      spectrum: "Spectrum"
     },
     theme: "Theme",
     themeHint: "System follows the device's light or dark setting.",

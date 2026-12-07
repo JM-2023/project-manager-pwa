@@ -1,9 +1,37 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { TabId } from "../state/appStore";
+import { PAGE_HUES } from "./hue";
 import { Odometer } from "./Odometer";
 import { useFolioStrings } from "./strings";
 
 export const NAV_TABS: TabId[] = ["today", "projects", "calendar", "next", "search", "settings"];
+
+function rgbOf(v: string): number[] | null {
+  const plain = v.match(/rgba?\(([^)]+)\)/);
+  if (plain) return plain[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(Number);
+  const srgb = v.match(/color\(srgb\s+([^)]+)\)/);
+  if (srgb) return srgb[1].split(/[\s/]+/).filter(Boolean).slice(0, 3).map((x) => Number(x) * 255);
+  return null;
+}
+
+/**
+ * An icon's colour: its item's text colour, and in the colourful palette its
+ * page's hue (the pill under the current page is a tint of the same hue).
+ * Mixed here because the canvas takes one plain colour; `--f-chroma`
+ * glides, so this does too.
+ */
+function iconColor(el: HTMLElement, id: TabId): string {
+  const cs = getComputedStyle(el);
+  const base = cs.color;
+  const chroma = Number.parseFloat(cs.getPropertyValue("--f-chroma")) || 0;
+  const h = PAGE_HUES[id as keyof typeof PAGE_HUES];
+  if (chroma <= 0 || !h) return base;
+  const b = rgbOf(base);
+  const tint = rgbOf(cs.getPropertyValue(`--f-h-${h}`));
+  if (!b || !tint) return base;
+  const k = Math.min(1, chroma);
+  return `rgb(${b.map((v, i) => Math.round(v + (tint[i] - v) * k)).join(", ")})`;
+}
 
 /* ---------- canvas icons ----------
  * Drawn per frame so they can morph: the current tab's icon fills in (a
@@ -298,7 +326,7 @@ export function FolioNav({
     const u = px / 30;
     const s = 1 + 0.06 * r.hover;
     ctx.setTransform(u * s, 0, 0, u * s, px / 2 - 12 * u * s, px / 2 - 12 * u * s);
-    const col = getComputedStyle(el).color;
+    const col = iconColor(el, r.id);
     ctx.strokeStyle = col;
     ctx.fillStyle = col;
     ctx.lineWidth = 1.7;
@@ -400,7 +428,12 @@ export function FolioNav({
   }, []);
 
   return (
-    <nav ref={navRef} className={`f-nav f-nav--${variant}`} aria-label={f.appName}>
+    <nav
+      ref={navRef}
+      className={`f-nav f-nav--${variant}`}
+      aria-label={f.appName}
+      style={{ "--f-ph": `var(--f-h-${PAGE_HUES[current as keyof typeof PAGE_HUES] ?? "slate"})` } as CSSProperties}
+    >
       <span ref={pillRef} className="f-nav__pill" aria-hidden="true" style={{ height: itemH }} />
       {NAV_TABS.map((id, i) => {
         const r = icon(id);

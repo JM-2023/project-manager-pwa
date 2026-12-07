@@ -29,7 +29,8 @@ import { useFolio } from "./context";
 import { Seg } from "./controls";
 import { Icon } from "./Icon";
 import { Odometer } from "./Odometer";
-import { ImpLabel, Mark, MiniCells, type MarkKind } from "./progressParts";
+import { hue, IMPORTANCE, OUTPUT, PROGRESS } from "./hue";
+import { ImpLabel, Mark, markHue, MiniCells, type MarkKind } from "./progressParts";
 import { useFolioStrings } from "./strings";
 import { isoWeek } from "./TodayPage";
 import { boxOf, useSelectionGlide } from "./useSelectionGlide";
@@ -47,9 +48,15 @@ function readView(): View {
   }
 }
 
+const INK_PROGRESS = hue(PROGRESS, "var(--f-ink)");
+const IMP_COLORS = (["var(--f-ink)", "var(--f-mark2)", "var(--f-cellClear)", "var(--f-line2)"] as const).map((base, i) =>
+  hue(IMPORTANCE[(i + 1) as TaskImportance], base)
+);
+const STAT_TINTS: Array<string | undefined> = [undefined, hue(PROGRESS, "var(--f-text)"), hue(OUTPUT, "var(--f-text)"), undefined];
+
 // Days sit on the page itself; a recorded day becomes a plane that deepens with its value.
 const heat = (v: number, has: boolean) =>
-  has ? `color-mix(in srgb, var(--f-ink) ${(3 + v * 0.075).toFixed(2)}%, var(--f-plane))` : "transparent";
+  has ? `color-mix(in srgb, ${INK_PROGRESS} ${(3 + v * 0.075).toFixed(2)}%, var(--f-plane))` : "transparent";
 
 function microTicks(v: number, n: number, tall: number, on: boolean) {
   const filled = Math.round(v / (100 / n));
@@ -58,7 +65,7 @@ function microTicks(v: number, n: number, tall: number, on: boolean) {
       key={i}
       style={{
         height: (i + 1) % 5 === 0 ? tall : Math.round(tall * 0.55),
-        background: on && i < filled ? "var(--f-ink)" : "var(--f-line2)",
+        background: on && i < filled ? INK_PROGRESS : "var(--f-line2)",
         transitionDelay: `${i * 14}ms`
       }}
     />
@@ -386,7 +393,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                               <span key={task.id} style={{ color: pct === 100 ? "var(--f-muted)" : "var(--f-text)" }}>
                                 <span
                                   className="f-dcell__dot"
-                                  style={{ background: worklogBlocker(task) ? "var(--f-accent)" : pct === 100 ? "var(--f-ink)" : "var(--f-line2)" }}
+                                  style={{ background: worklogBlocker(task) ? "var(--f-accent)" : pct === 100 ? INK_PROGRESS : "var(--f-line2)" }}
                                 />
                                 <span className="f-ellipsis">{task.title || f.untitled}</span>
                               </span>
@@ -507,7 +514,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                             style={{
                               // Ink over whatever is behind, so empty days still show on the
                               // current month's plane.
-                              background: `color-mix(in srgb, var(--f-ink) ${rec ? Math.round(12 + dv * 0.88) : 6}%, transparent)`,
+                              background: `color-mix(in srgb, ${INK_PROGRESS} ${rec ? Math.round(12 + dv * 0.88) : 6}%, transparent)`,
                               boxShadow: isS ? "inset 0 0 0 1.5px var(--f-accent)" : d === today ? "inset 0 0 0 1.5px var(--f-ink)" : "none",
                               opacity: d > today ? 0.5 : 1
                             }}
@@ -581,7 +588,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
               {[S.taskCount, S.doneCount, S.outputCount, S.blockedCount].map((v, i) => (
                 <div key={i}>
                   <span className="f-small f-muted">{f.calendar.stats[i]}</span>
-                  <span className="f-num f-csum__v" style={{ color: i === 3 && v > 0 ? "var(--f-accent)" : undefined }}>
+                  <span className="f-num f-csum__v" style={{ color: i === 3 && v > 0 ? "var(--f-accent)" : v > 0 ? STAT_TINTS[i] : undefined }}>
                     <Odometer value={v} digits={1} />
                   </span>
                 </div>
@@ -629,14 +636,14 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                 {mix.map((band, i) => (
                   <span
                     key={band.importance}
-                    style={{ flexGrow: S.taskCount ? band.taskCount : 0, background: ["var(--f-ink)", "var(--f-mark2)", "var(--f-cellClear)", "var(--f-line2)"][i] }}
+                    style={{ flexGrow: S.taskCount ? band.taskCount : 0, background: IMP_COLORS[i] }}
                   />
                 ))}
               </div>
               <div className="f-csum__mixkeys">
                 {mix.map((band, i) => (
                   <span key={band.importance}>
-                    <span className="f-mark" style={{ width: 7, height: 7, background: ["var(--f-ink)", "var(--f-mark2)", "var(--f-cellClear)", "var(--f-line2)"][i] }} />
+                    <span className="f-mark" style={{ width: 7, height: 7, background: IMP_COLORS[i] }} />
                     {f.imp[band.importance as TaskImportance]}
                     <span className="f-num f-text">{band.taskCount}</span>
                   </span>
@@ -653,7 +660,12 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                       <span className="f-ellipsis">{row.name}</span>
                     </span>
                     <span className="f-csum__track">
-                      <span style={{ width: `${Math.round(row.weightShare)}%` }} />
+                      <span
+                        style={{
+                          width: `${Math.round(row.weightShare)}%`,
+                          background: hue(row.id === "none" ? "slate" : markHue(marks.get(row.id) ?? "ink") ?? PROGRESS, "var(--f-ink)")
+                        }}
+                      />
                     </span>
                     <span className="f-num f-small">{Math.round(row.weightShare)}%</span>
                   </div>

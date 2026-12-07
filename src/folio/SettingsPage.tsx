@@ -67,6 +67,9 @@ function Row({ title, hint, children, className }: { title: ReactNode; hint?: Re
   );
 }
 
+/** The colourful palette's swatch strip: five of its hues, fixed so the swatch reads the same in any palette. */
+const SPECTRUM_STRIP = "linear-gradient(90deg, #ae852f 0 20%, #b85c40 0 40%, #855da6 0 60%, #476fbb 0 80%, #388a60 0)";
+
 /** A small picture of each skin, drawn from its own colours. */
 function SkinPreview({ id }: { id: Skin }) {
   if (id === "classic") {
@@ -217,7 +220,12 @@ export function FolioSettings({
                 >
                   <span aria-hidden="true">
                     <span style={{ flex: 1, background: p.p }} />
-                    <span style={{ height: 11, background: p.a }} />
+                    {p.chroma ? (
+                      // The colourful palette shows a few of its hues instead of one accent.
+                      <span style={{ height: 11, background: SPECTRUM_STRIP }} />
+                    ) : (
+                      <span style={{ height: 11, background: p.a }} />
+                    )}
                   </span>
                 </button>
               );

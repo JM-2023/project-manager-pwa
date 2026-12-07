@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { formatDayLabel, todayDate, toDateInput, weekdayShort, addDays } from "../lib/dates";
 import {
   getTaskImportance,
@@ -18,7 +18,8 @@ import { Fold, Menu, UnderlineRadio, prefersReducedMotion, type MenuItem } from 
 import { Icon } from "./Icon";
 import { landIn } from "./motion";
 import { Odometer } from "./Odometer";
-import { Mark, type MarkKind } from "./progressParts";
+import { hue, IMPORTANCE, OUTPUT, PROGRESS } from "./hue";
+import { Mark, markHue, type MarkKind } from "./progressParts";
 import { LightRuler, TickStrip } from "./Ruler";
 import { useFolioStrings } from "./strings";
 import { boxOf, useSelectionGlide } from "./useSelectionGlide";
@@ -54,7 +55,11 @@ function sumOf(list: Task[]): Sum {
   return { n: list.length, w: list.length ? summarizeProgress(list).weightedPercent : 0, done, out, blk, last, mix };
 }
 
-const MIX_COLORS = ["var(--f-ink)", "var(--f-mark2)", "var(--f-line2)", "var(--f-sunkenMark, var(--f-line))"];
+const MIX_COLORS = (["var(--f-ink)", "var(--f-mark2)", "var(--f-line2)", "var(--f-sunkenMark, var(--f-line))"] as const).map((base, i) =>
+  hue(IMPORTANCE[(i + 1) as TaskImportance], base)
+);
+/** 完成 and 有产出 take their hues in the colourful palette. */
+const STAT_TINTS: Array<string | undefined> = [undefined, hue(PROGRESS, "var(--f-text)"), hue(OUTPUT, "var(--f-text)"), undefined];
 
 export function FolioProjects(props: TaskPageProps & { projectTaskCounts: ReadonlyMap<string, number> }) {
   const { f, lang } = useFolioStrings();
@@ -267,6 +272,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
 
   const detailName = selProject ? selProject.name : sel === NO_PROJECT_FILTER ? f.noProject : f.projects.all;
   const detailMark: MarkKind = selProject ? marks.get(selProject.id) ?? "ink" : sel === NO_PROJECT_FILTER ? "none" : "all";
+  const detailHue = markHue(detailMark);
   const meta = single
     ? sum.last
       ? f.projects.lastMove(sum.last === today ? f.dayWord.today : formatDayLabel(sum.last, lang))
@@ -307,7 +313,12 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
 
       <div className="f-projects__layout">
         <div className="f-projects__side">
-          <nav ref={listRef} className="f-plist" aria-label={f.projects.listAria}>
+          <nav
+            ref={listRef}
+            className="f-plist"
+            aria-label={f.projects.listAria}
+            style={{ "--f-ph": `var(--f-h-${markHue(detailMark) ?? "blue"})` } as CSSProperties}
+          >
             <span ref={glide.slabRef} className="f-glide" aria-hidden="true">
               <span ref={glide.blobRef} className="f-glide__blob">
                 <span ref={glide.glowRef} className="f-glide__glow" />
@@ -344,7 +355,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                       <Odometer value={row.s.w} digits={1} />
                       <span className="f-unit">%</span>
                     </span>
-                    <TickStrip pct={row.s.w} n={10} tall={9} />
+                    <TickStrip pct={row.s.w} n={10} tall={9} tint={markHue(row.mark) ?? PROGRESS} />
                   </span>
                 </button>
               );
@@ -417,7 +428,13 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
           ) : null}
         </div>
 
-        <section ref={detailRef} className="f-projects__detail" aria-label={detailName}>
+        <section
+          ref={detailRef}
+          className="f-projects__detail"
+          aria-label={detailName}
+          // One project open: its page takes the project's own hue.
+          style={detailHue ? ({ "--f-ph": `var(--f-h-${detailHue})`, "--f-phi": `var(--f-hi-${detailHue})` } as CSSProperties) : undefined}
+        >
           <div className="f-pdetail__head">
             <Mark kind={detailMark} size={14} />
             {selProject ? (
@@ -486,14 +503,14 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                 {[sum.n, sum.done, sum.out, sum.blk].map((v, i) => (
                   <div key={i} className="f-psum__stat">
                     <span className="f-small f-muted">{f.projects.stats[i]}</span>
-                    <span className="f-num f-psum__v" style={{ color: i === 3 && v > 0 ? "var(--f-accent)" : undefined }}>
+                    <span className="f-num f-psum__v" style={{ color: i === 3 && v > 0 ? "var(--f-accent)" : v > 0 ? STAT_TINTS[i] : undefined }}>
                       <Odometer value={v} digits={1} />
                     </span>
                   </div>
                 ))}
               </div>
             </div>
-            <LightRuler value={sum.w} ariaLabel={`${f.projects.weighted} ${sum.w}%`} />
+            <LightRuler value={sum.w} ariaLabel={`${f.projects.weighted} ${sum.w}%`} tint={markHue(detailMark) ?? PROGRESS} />
             <div className="f-mix">
               <span>{f.projects.mix}</span>
               <div className="f-mix__bar">
@@ -534,7 +551,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                     </span>
                     <span className="f-muted">{s.last ? (s.last === today ? f.dayWord.today : formatDayLabel(s.last, lang)) : "—"}</span>
                     <span className="f-orow__w">
-                      <TickStrip pct={s.w} n={40} tall={14} />
+                      <TickStrip pct={s.w} n={40} tall={14} tint={markHue(marks.get(p.id) ?? "ink") ?? PROGRESS} />
                       <span className="f-num">{s.w}%</span>
                     </span>
                   </button>

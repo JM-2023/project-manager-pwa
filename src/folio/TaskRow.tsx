@@ -1,0 +1,509 @@
+import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from "react";
+import { formatDayLabel } from "../lib/dates";
+import { getTaskImportance, getTaskProgress, type TaskImportance, type TaskProgress } from "../lib/progress";
+import type { Project, Task } from "../lib/types";
+import { Menu, UnderlineRadio, type MenuItem } from "./controls";
+import { Icon } from "./Icon";
+import { Odometer } from "./Odometer";
+import { Cells, ImpLabel, Mark, Ring, doneDelay, useChangeToken, useProgressChange, type MarkKind } from "./progressParts";
+import { useFolioStrings } from "./strings";
+import { doneTime, importanceChanges, progressChanges, rememberOpenProgress, taskDay, toggleDoneChanges, useTaskDrafts, type DraftKey, type UpdateTask } from "./taskOps";
+
+export interface RowContext {
+  projects: Project[];
+  marks: Map<string, MarkKind>;
+  wide: boolean;
+  showDate: boolean;
+  onUpdate: UpdateTask;
+  onDelete: (task: Task) => void;
+  onMove: (task: Task, offset: number) => void;
+  onCopy: (task: Task, offset: number) => void;
+  onPreview?: (task: Task, value: TaskProgress | null) => void;
+}
+
+export function useProjectLookup(projects: Project[], marks: Map<string, MarkKind>) {
+  const { f } = useFolioStrings();
+  const names = new Map(projects.map((project) => [project.id, project.name]));
+  return (projectId: string | null | undefined): { name: string; mark: MarkKind } => {
+    if (!projectId) return { name: f.noProject, mark: "none" };
+    return { name: names.get(projectId) ?? f.noProject, mark: names.has(projectId) ? marks.get(projectId) ?? "ink" : "none" };
+  };
+}
+
+/* ---------- a text field: label above, an underline drawn from where you pressed ---------- */
+
+function AutoText(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [props.value]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = -1;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      el.style.height = "0px";
+      el.style.height = `${el.scrollHeight}px`;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <textarea rows={1} {...props} ref={ref} />;
+}
+
+function Field({
+  label,
+  value,
+  accent,
+  placeholder,
+  onChange,
+  onCommit
+}: {
+  label: string;
+  value: string;
+  accent?: boolean;
+  placeholder?: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+}) {
+  const [focus, setFocus] = useState(false);
+  const [ox, setOx] = useState(0);
+  const downX = useRef<number | null>(null);
+  return (
+    <label
+      className="f-fld"
+      onPointerDown={(event) => {
+        const r = event.currentTarget.getBoundingClientRect();
+        downX.current = event.clientX - r.left;
+      }}
+    >
+      <span className="f-fld__label" style={{ color: accent && value ? "var(--f-accent)" : focus ? "var(--f-text)" : "var(--f-muted)" }}>
+        {label}
+      </span>
+      <AutoText
+        value={value}
+        placeholder={placeholder ?? "—"}
+        onChange={(event) => onChange(event.target.value)}
+        onFocus={(event) => {
+          setOx(downX.current ?? event.currentTarget.offsetWidth / 2);
+          downX.current = null;
+          setFocus(true);
+        }}
+        onBlur={() => {
+          setFocus(false);
+          onCommit();
+        }}
+      />
+      <span
+        className="f-fld__ul"
+        aria-hidden="true"
+        style={{
+          background: accent ? "var(--f-accent)" : "var(--f-ink)",
+          transform: `scaleX(${focus ? 1 : 0})`,
+          transformOrigin: `${Math.round(ox)}px 50%`
+        }}
+      />
+    </label>
+  );
+}
+
+/* ---------- the row ---------- */
+
+export interface TaskRowProps {
+  task: Task;
+  ctx: RowContext;
+  expanded: boolean;
+  hovered?: boolean;
+  /** A row that is folding out (moved away or deleted): it no longer edits. */
+  leaving?: boolean;
+  autoFocusTitle?: boolean;
+  flashToken?: number;
+  onToggleExpand: (task: Task) => void;
+  onCollapse: () => void;
+  onFocusRow: (task: Task, dir: 1 | -1) => void;
+  rowRef: (task: Task, el: HTMLElement | null) => void;
+  /** Overflow menu control from the list, so only one is open at a time. */
+  menuOpen: boolean;
+  onMenu: (task: Task | null, kind?: "more" | "project", anchor?: HTMLElement | null) => void;
+  menuKind?: "more" | "project";
+  menuAnchor?: HTMLElement | null;
+}
+
+function TaskRowImpl({
+  task,
+  ctx,
+  expanded,
+  hovered,
+  leaving,
+  autoFocusTitle,
+  flashToken,
+  onToggleExpand,
+  onCollapse,
+  onFocusRow,
+  rowRef,
+  menuOpen,
+  menuKind,
+  menuAnchor,
+  onMenu
+}: TaskRowProps) {
+  const { f, lang } = useFolioStrings();
+  const pct = getTaskProgress(task);
+  const imp = getTaskImportance(task);
+  const change = useProgressChange(pct);
+  const impToken = useChangeToken(imp);
+  const done = pct === 100;
+  const dd = doneDelay(change);
+  const lookup = useProjectLookup(ctx.projects, ctx.marks);
+  const project = lookup(task.project_id);
+  const { drafts, set, commit } = useTaskDrafts(task, ctx.onUpdate, leaving);
+  const titleRef = useRef<HTMLInputElement | null>(null);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
+  const projRef = useRef<HTMLButtonElement | null>(null);
+  const elRef = useRef<HTMLDivElement | null>(null);
+
+  // A new task opens with its title field focused.
+  useEffect(() => {
+    if (!expanded || !autoFocusTitle) return;
+    const timer = window.setTimeout(() => titleRef.current?.focus({ preventScroll: false }), 80);
+    return () => window.clearTimeout(timer);
+  }, [expanded, autoFocusTitle]);
+
+  // Folding shut saves what was typed.
+  const wasExpanded = useRef(expanded);
+  useEffect(() => {
+    if (wasExpanded.current && !expanded) commit();
+    wasExpanded.current = expanded;
+  }, [expanded, commit]);
+
+  function setProgress(value: TaskProgress) {
+    if (value === pct) return;
+    rememberOpenProgress(task, value);
+    ctx.onUpdate(task, progressChanges(task, value));
+  }
+  function toggleDone() {
+    ctx.onUpdate(task, toggleDoneChanges(task));
+  }
+  function setImportance(value: TaskImportance) {
+    if (value === imp) return;
+    ctx.onUpdate(task, importanceChanges(task, value));
+  }
+
+  function onKey(event: KeyboardEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement;
+    const tag = target.tagName;
+    const k = event.key;
+    if (tag === "INPUT" || tag === "TEXTAREA") {
+      if (k === "Enter" && !event.nativeEvent.isComposing && (tag === "INPUT" || event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        (target as HTMLInputElement).blur();
+        elRef.current?.focus({ preventScroll: true });
+      } else if (k === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        (target as HTMLInputElement).blur();
+        elRef.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (tag === "BUTTON" && (k === " " || k === "Enter")) return;
+    if (event.altKey) return;
+    if (k.length === 1 && k >= "0" && k <= "4" && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      setProgress((Number(k) * 25) as TaskProgress);
+    } else if (k === " ") {
+      event.preventDefault();
+      toggleDone();
+    } else if (k === "Enter") {
+      event.preventDefault();
+      onToggleExpand(task);
+    } else if ((event.metaKey || event.ctrlKey) && (k === "ArrowRight" || k === "ArrowLeft")) {
+      event.preventDefault();
+      ctx.onMove(task, k === "ArrowRight" ? 1 : -1);
+    } else if (k === "ArrowDown" || k === "ArrowUp") {
+      event.preventDefault();
+      onFocusRow(task, k === "ArrowDown" ? 1 : -1);
+    } else if (k === "Backspace" || k === "Delete") {
+      event.preventDefault();
+      ctx.onDelete(task);
+    }
+  }
+
+  const titleText = drafts.title.trim() || task.title || f.untitled;
+  const titleColor = done ? "var(--f-muted)" : task.title ? "var(--f-text)" : "var(--f-muted)";
+  const strikeDelay = done ? dd + 260 : 0;
+  const output = drafts.output;
+  const blocker = drafts.blocker;
+  const next = drafts.next;
+  const stamp = done ? doneTime(task) : "";
+  const dayLabel = formatDayLabel(taskDay(task), lang);
+
+  const meta = (
+    <span className="f-row__meta">
+      <ImpLabel imp={imp} token={impToken} />
+      <span className="f-row__proj">
+        <Mark kind={project.mark} />
+        {project.name}
+      </span>
+      {ctx.showDate ? <span>{dayLabel}</span> : null}
+      {!expanded && task.notes ? (
+        <span className="f-row__note" title={task.notes}>
+          <Icon name="note" size={13} />
+          {f.row.note}
+        </span>
+      ) : null}
+    </span>
+  );
+
+  const moreItems: MenuItem[] = [
+    { label: f.row.copyPrev, onSelect: () => ctx.onCopy(task, -1) },
+    { label: f.row.copyNext, onSelect: () => ctx.onCopy(task, 1) },
+    { label: f.row.movePrev, hint: "⌘←", onSelect: () => ctx.onMove(task, -1) },
+    { label: f.row.moveNext, hint: "⌘→", onSelect: () => ctx.onMove(task, 1) },
+    { label: f.row.delete, hint: "⌫", danger: true, separatorBefore: true, onSelect: () => ctx.onDelete(task) }
+  ];
+  const projectItems: MenuItem[] = [
+    ...ctx.projects.map((p) => ({
+      label: p.name,
+      mark: ctx.marks.get(p.id) ?? ("ink" as MarkKind),
+      checked: p.id === task.project_id,
+      onSelect: () => {
+        if (p.id !== task.project_id) ctx.onUpdate(task, { project_id: p.id });
+      }
+    })),
+    {
+      label: f.noProject,
+      mark: "none" as MarkKind,
+      checked: !task.project_id,
+      separatorBefore: ctx.projects.length > 0,
+      onSelect: () => {
+        if (task.project_id) ctx.onUpdate(task, { project_id: null });
+      }
+    }
+  ];
+
+  const pctNumber = (
+    <span className="f-row__pct f-num" aria-hidden="true" style={{ color: done || pct === 0 ? "var(--f-muted)" : "var(--f-text)" }}>
+      <Odometer value={pct} digits={1} />
+      <span className="f-row__pctUnit">%</span>
+    </span>
+  );
+
+  const snippet = blocker ? { text: blocker, accent: true } : output ? { text: output, accent: false } : null;
+
+  return (
+    <div
+      ref={(el) => {
+        elRef.current = el;
+        rowRef(task, el);
+      }}
+      className={`f-row${expanded ? " is-open" : ""}${hovered ? " is-hover" : ""}`}
+      tabIndex={0}
+      role="group"
+      aria-label={f.row.rowAria(task.title || f.untitled, pct)}
+      onKeyDown={onKey}
+      data-task-id={task.id}
+      style={{ animation: flashToken ? `f-flash${flashToken % 2 ? "A" : "B"} 1400ms ease-out 200ms` : undefined }}
+    >
+      <div className="f-row__main">
+        <Ring pct={pct} change={change} onToggle={toggleDone} />
+
+        <div className="f-row__title">
+          {expanded ? (
+            <div className="f-row__titleOpen">
+              <input
+                ref={titleRef}
+                className="f-ttl-in"
+                style={{ color: titleColor }}
+                value={drafts.title}
+                placeholder={f.row.placeholder}
+                aria-label={f.row.titleAria}
+                onChange={(event) => set("title", event.target.value)}
+                onBlur={commit}
+              />
+              {meta}
+            </div>
+          ) : (
+            <button type="button" className="f-btn f-row__titleBtn" aria-expanded={false} onClick={() => onToggleExpand(task)}>
+              <span className="f-row__titleText" style={{ color: titleColor, transitionDelay: `${strikeDelay}ms` }}>
+                {titleText}
+                <span
+                  className="f-row__strike"
+                  aria-hidden="true"
+                  style={{ transform: `scaleX(${done ? 1 : 0})`, transformOrigin: done ? "left" : "right", transitionDelay: `${strikeDelay}ms` }}
+                />
+              </span>
+              {meta}
+              {snippet ? (
+                <span className="f-row__snippet" style={{ color: snippet.accent ? "var(--f-accent)" : "var(--f-muted)" }}>
+                  {snippet.accent ? <span className="f-dot" /> : null}
+                  {snippet.text}
+                </span>
+              ) : null}
+            </button>
+          )}
+        </div>
+
+        <span className="f-row__col" style={{ color: done ? "var(--f-muted)" : "var(--f-text)", opacity: expanded ? 0 : 1 }}>
+          {output}
+        </span>
+        <span className="f-row__col" style={{ color: "var(--f-accent)", opacity: expanded ? 0 : 1 }}>
+          {blocker}
+        </span>
+        <span className="f-row__col" style={{ color: "var(--f-muted)", opacity: expanded ? 0 : 1 }}>
+          {next}
+        </span>
+
+        <div className="f-row__progress">
+          <Cells pct={pct} change={change} onPick={setProgress} onPreview={(v) => ctx.onPreview?.(task, v)} />
+          {pctNumber}
+        </div>
+        <span className="f-row__pctOnly">{pctNumber}</span>
+
+        <div className="f-row__tools">
+          <button type="button" className="f-btn f-tool" aria-label={f.row.moveNext} title={f.row.moveNext} onClick={() => ctx.onMove(task, 1)}>
+            <Icon name="moveNext" size={17} stroke={1.8} />
+          </button>
+          <button
+            ref={moreRef}
+            type="button"
+            className="f-btn f-tool"
+            aria-label={f.row.actions}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen && menuKind === "more"}
+            onClick={() => (menuOpen && menuKind === "more" ? onMenu(null) : onMenu(task, "more", moreRef.current))}
+          >
+            <Icon name="more" size={17} />
+          </button>
+        </div>
+      </div>
+
+      <div className="f-row__more" style={{ gridTemplateRows: expanded ? "1fr" : "0fr" }}>
+        <div className="f-row__moreClip">
+          <div className="f-row__detail" style={{ visibility: expanded ? "visible" : "hidden", transitionDelay: expanded ? "0ms" : "440ms" }}>
+            <div className="f-row__line f-stagger" style={{ transitionDelay: expanded ? "70ms" : "0ms" }}>
+              <div className="f-row__ctl">
+                <span className="f-lab">{f.row.importance}</span>
+                <UnderlineRadio
+                  ariaLabel={f.row.importance}
+                  value={imp}
+                  onChange={(value) => setImportance(value as TaskImportance)}
+                  options={([1, 2, 3, 4] as TaskImportance[]).map((i) => ({ id: i, label: f.imp[i] }))}
+                />
+              </div>
+              <span className="f-vsep" aria-hidden="true" />
+              <div className="f-row__ctl">
+                <span className="f-lab">{f.row.project}</span>
+                <button
+                  ref={projRef}
+                  type="button"
+                  className="f-btn f-tb"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen && menuKind === "project"}
+                  onClick={() => (menuOpen && menuKind === "project" ? onMenu(null) : onMenu(task, "project", projRef.current))}
+                  style={{ color: "var(--f-text)" }}
+                >
+                  <Mark kind={project.mark} />
+                  {project.name}
+                  <Icon name="down" size={13} stroke={2} className="f-muted" />
+                </button>
+              </div>
+              <span className="f-vsep" aria-hidden="true" />
+              <div className="f-row__ctl">
+                <span className="f-lab">{f.row.date}</span>
+                <label className="f-date">
+                  <span>{dayLabel}</span>
+                  <input
+                    type="date"
+                    value={taskDay(task)}
+                    aria-label={f.row.date}
+                    onChange={(event) => {
+                      if (event.target.value && event.target.value !== taskDay(task)) ctx.onUpdate(task, { start_date: event.target.value });
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="f-row__ctl f-row__ctl--progress">
+                <span className="f-lab">{f.row.progress}</span>
+                <Cells pct={pct} change={change} onPick={setProgress} />
+                {pctNumber}
+              </div>
+            </div>
+
+            <div className="f-row__fields f-stagger" style={{ transitionDelay: expanded ? "130ms" : "0ms" }}>
+              {(
+                [
+                  ["output", f.row.output],
+                  ["blocker", f.row.blocker],
+                  ["next", f.row.nextStep],
+                  ["notes", f.row.notes]
+                ] as Array<[DraftKey, string]>
+              ).map(([key, label]) => (
+                <Field
+                  key={key}
+                  label={label}
+                  value={drafts[key]}
+                  accent={key === "blocker"}
+                  placeholder={key === "blocker" ? f.row.blockerPh : undefined}
+                  onChange={(value) => set(key, value)}
+                  onCommit={commit}
+                />
+              ))}
+            </div>
+
+            <div className="f-row__foot f-stagger" style={{ transitionDelay: expanded ? "190ms" : "0ms" }}>
+              <button type="button" className="f-btn f-tb f-press" onClick={() => ctx.onCopy(task, 1)}>
+                <Icon name="copy" size={16} stroke={1.8} />
+                {f.row.copyNext}
+              </button>
+              <button type="button" className="f-btn f-tb f-press" onClick={() => ctx.onMove(task, 1)}>
+                <Icon name="moveNext" size={16} stroke={1.8} />
+                {f.row.moveNext}
+              </button>
+              <button
+                type="button"
+                className="f-btn f-tb f-press f-row__footMore"
+                aria-label={f.row.actions}
+                aria-haspopup="menu"
+                onClick={(event) => (menuOpen && menuKind === "more" ? onMenu(null) : onMenu(task, "more", event.currentTarget))}
+              >
+                <Icon name="more" size={16} />
+              </button>
+              <span className="f-flex" />
+              {stamp ? <span className="f-row__stamp">{f.row.doneAt(stamp)}</span> : null}
+              <button
+                type="button"
+                className="f-btn f-tb f-press"
+                onClick={() => {
+                  commit();
+                  onCollapse();
+                  elRef.current?.focus({ preventScroll: true });
+                }}
+              >
+                {f.row.collapse}
+                <Icon name="up" size={14} stroke={2} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {menuOpen && menuAnchor ? (
+        <Menu
+          anchor={menuAnchor}
+          label={menuKind === "project" ? f.row.project : f.row.actions}
+          items={menuKind === "project" ? projectItems : moreItems}
+          width={menuKind === "project" ? 196 : 212}
+          align={menuKind === "project" ? "start" : "end"}
+          onClose={() => onMenu(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export const TaskRow = memo(TaskRowImpl);

@@ -36,6 +36,43 @@
         metas[i].setAttribute("content", COLORS[bg][scheme]);
       }
     }
+    // Folio skin (the default unless "classic" is pinned): derive its
+    // palette tokens before first paint. Keep in step with
+    // src/folio/tokens.ts and src/lib/skin.ts.
+    if (localStorage.getItem("pm:skin") !== "classic") {
+      var PAL = {
+        green: ["#14362B", "#F4EFE6", "#A44228"],
+        morocco: ["#0F4C5C", "#F2E2CE", "#C84B31"],
+        byzantine: ["#361D32", "#F6EBD8", "#C48B28"],
+        oldmoney: ["#3B2314", "#F7F1E5", "#1D4E89"],
+        mineral: ["#2B3D4F", "#EDE3D2", "#9E363A"],
+        nordic: ["#222A35", "#F3DFD1", "#6B7032"]
+      };
+      var pid = localStorage.getItem("pm:palette");
+      var P = PAL[pid] || PAL.green;
+      var dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      var hx = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
+      var mx = function (a, b, f) {
+        var A = hx(a), B = hx(b);
+        return "#" + A.map(function (v, i) { var c = Math.round(v + (B[i] - v) * f).toString(16); return c.length < 2 ? "0" + c : c; }).join("");
+      };
+      var p = P[0], tt = P[1], a = P[2], k;
+      if (!dark) {
+        k = { bg: tt, side: mx(tt, p, 0.08), surface: mx(tt, "#ffffff", 0.55), sunken: mx(tt, p, 0.055), line: mx(tt, p, 0.11), line2: mx(tt, p, 0.2), text: p, muted: mx(p, tt, 0.32), ink: p, onInk: tt, accent: a };
+      } else {
+        var g = mx(p, "#000000", 0.55);
+        k = { bg: g, side: mx(p, "#000000", 0.4), surface: mx(p, "#000000", 0.32), sunken: mx(p, "#000000", 0.68), line: mx(g, tt, 0.1), line2: mx(g, tt, 0.2), text: tt, muted: mx(tt, g, 0.36), ink: tt, onInk: mx(p, "#000000", 0.35), accent: mx(a, tt, 0.14) };
+      }
+      var root = document.documentElement;
+      root.setAttribute("data-skin", "folio");
+      for (var key in k) root.style.setProperty("--f-" + key, k[key]);
+      root.style.setProperty("--bg", k.bg);
+      root.style.setProperty("--surface", k.surface);
+      root.style.setProperty("--ink", k.text);
+      root.style.setProperty("--muted", k.muted);
+      var fm = document.querySelectorAll('meta[name="theme-color"]');
+      for (var j = 0; j < fm.length; j += 1) fm[j].setAttribute("content", k.bg);
+    }
     if (localStorage.getItem("pm:lang") === "zh") {
       document.documentElement.lang = "zh-CN";
     }

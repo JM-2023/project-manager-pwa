@@ -11,6 +11,7 @@ import { SegControl } from "../components/SegControl";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useHeroAnimation, type HeroAnimation } from "../lib/heroAnimation";
 import { useMeterStyle, type MeterStyle } from "../lib/meterStyle";
+import { setSkin, useSkin, type Skin } from "../lib/skin";
 import { useI18n, type Language } from "../lib/i18n";
 import { usePresence } from "../lib/usePresence";
 import type { SyncStatus } from "../state/appStore";
@@ -19,6 +20,7 @@ import type { WorklogOverview } from "../lib/progress";
 
 const HERO_ANIM_OPTIONS: HeroAnimation[] = ["flow", "shimmer"];
 const METER_STYLE_OPTIONS: MeterStyle[] = ["glass", "flat"];
+const SKIN_OPTIONS: Skin[] = ["classic", "folio"];
 
 // The language names are proper nouns: each option always shows in its own
 // language, whatever the current UI language is.
@@ -97,6 +99,7 @@ export function SettingsPage({
   const passcodeEnabled = session?.features.authMode === "local_password";
   const [heroAnim, setHeroAnim] = useHeroAnimation();
   const [meterStyle, setMeterStyle] = useMeterStyle();
+  const skin = useSkin();
   const [changingPasscode, setChangingPasscode] = useState(false);
   const passcodeOverlay = usePresence(changingPasscode, 360);
 
@@ -207,6 +210,18 @@ export function SettingsPage({
       <section className="settings-group">
         <h2 className="settings-group__label">{m.settings.groupPreferences}</h2>
         <div className="settings-group__body settings-group__body--appearance">
+          <div className="settings-item settings-item--row">
+            <div className="settings-item__text">
+              <span className="settings-item__label">{m.settings.skin}</span>
+              <p className="settings-hint">{m.settings.skinHint}</p>
+            </div>
+            <SegControl
+              ariaLabel={m.settings.skin}
+              value={skin}
+              onChange={setSkin}
+              options={SKIN_OPTIONS.map((option) => ({ id: option, label: option === "folio" ? m.settings.skinFolio : m.settings.skinClassic }))}
+            />
+          </div>
           <div className="settings-item settings-item--row">
             <span className="settings-item__label">{m.theme.label}</span>
             <ThemeToggle />

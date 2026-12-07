@@ -6,6 +6,7 @@ import { I18nProvider } from "./lib/i18n";
 import { initMeterStyle } from "./lib/meterStyle";
 import { installGlobalTrace } from "./lib/syncTrace";
 import "./styles/app.css";
+import "./folio/folio.css";
 
 const PRELOAD_RELOAD_KEY = "project-manager:last-preload-reload";
 const PRELOAD_RELOAD_COOLDOWN_MS = 10_000;

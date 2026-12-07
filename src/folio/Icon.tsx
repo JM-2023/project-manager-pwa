@@ -1,3 +1,5 @@
+import { accentOr, hue, PAGE_HUES, type Hue } from "./hue";
+
 /** The line icons Folio draws with: 24-unit paths, stroked in currentColor. */
 const PATHS = {
   left: "M14.5 6.5L9 12l5.5 5.5",
@@ -24,6 +26,32 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS | "more";
 
+/**
+ * What an icon means, as a hue for the colourful palette: the sun is today's
+ * amber wherever it appears, adding grows (jade), time moving on is sky,
+ * deleting and leaving are the accent. Plain navigation (arrows, close,
+ * more, copy) keeps the text colour in every palette.
+ */
+const MEANING: Partial<Record<IconName, Hue | "accent">> = {
+  today: PAGE_HUES.today,
+  rollover: PAGE_HUES.today,
+  key: PAGE_HUES.today,
+  plus: "jade",
+  moveNext: "sky",
+  sync: "sky",
+  undo: "sky",
+  note: PAGE_HUES.next,
+  search: PAGE_HUES.search,
+  trash: "accent",
+  logout: "accent"
+};
+
+function strokeOf(name: IconName): string | undefined {
+  const m = MEANING[name];
+  if (!m) return undefined;
+  return m === "accent" ? accentOr("currentColor") : hue(m, "currentColor");
+}
+
 export function Icon({ name, size = 16, stroke = 1.9, className }: { name: IconName; size?: number; stroke?: number; className?: string }) {
   if (name === "more") {
     return (
@@ -46,6 +74,7 @@ export function Icon({ name, size = 16, stroke = 1.9, className }: { name: IconN
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      style={MEANING[name] ? { stroke: strokeOf(name) } : undefined}
     >
       <path d={PATHS[name]} />
     </svg>

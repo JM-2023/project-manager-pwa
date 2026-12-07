@@ -14,6 +14,11 @@ export interface FolioPalette {
   t: string;
   /** The one accent. */
   a: string;
+  /**
+   * The colourful palette: things get hues of their own (folio/hue.ts)
+   * instead of ink and the one accent. Written to `--f-chroma` (1 or 0).
+   */
+  chroma?: boolean;
 }
 
 export const FOLIO_PALETTES: readonly FolioPalette[] = [
@@ -28,7 +33,11 @@ export const FOLIO_PALETTES: readonly FolioPalette[] = [
   // Neutral: a true grey ground (no warm or cool cast), graphite ink, and
   // one colour, cobalt. Cobalt keeps its contrast on the grey, on the
   // graphite band and in dark; orange and red faded on one of the three.
-  { id: "neutral", p: "#242424", t: "#EDEDED", a: "#2F55C0" }
+  { id: "neutral", p: "#242424", t: "#EDEDED", a: "#2F55C0" },
+  // Spectrum: a warm white page and deep indigo ink, so the hues sit on
+  // something quiet; the accent is a brick red kept for blockers. The hues
+  // themselves are one equal-lightness set in folio.css (see folio/hue.ts).
+  { id: "spectrum", p: "#1F2438", t: "#F6F4EF", a: "#B0423F", chroma: true }
 ];
 
 export type FolioPaletteId = (typeof FOLIO_PALETTES)[number]["id"];
@@ -107,6 +116,8 @@ export function folioTokens(P: FolioPalette, dark: boolean): FolioTokens {
   k.inkMark3 = mix(k.accentOnInk, k.ink, 0.38);
   k.hl = mix(k.accent, k.surface, 0.8);
   k.dim = dark ? "#000000" : mix(p, "#000000", 0.55);
+  // Not a colour: the switch the hues ride on (folio/hue.ts).
+  k.chroma = P.chroma ? "1" : "0";
   return k;
 }
 

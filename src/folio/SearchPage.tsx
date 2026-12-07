@@ -1,3 +1,4 @@
+import { pageHue } from "./hue";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatDayLabel, toDateInput } from "../lib/dates";
 import {
@@ -105,7 +106,7 @@ function RailGroup<T extends string>({
             className="f-btn f-frow f-press2"
             onClick={() => onPick(on && item.id ? ("" as T) : item.id)}
           >
-            <span className="f-rad" style={{ boxShadow: `inset 0 0 0 ${on ? 4.5 : 1.25}px ${on ? "var(--f-ink)" : "var(--f-line2)"}` }} />
+            <span className="f-rad" style={{ boxShadow: `inset 0 0 0 ${on ? 4.5 : 1.25}px ${on ? pageHue("var(--f-ink)") : "var(--f-line2)"}` }} />
             {item.mark ? <Mark kind={item.mark} /> : null}
             <span className="f-frow__label" style={{ fontWeight: on ? 600 : 400, color: on ? "var(--f-text)" : undefined }}>
               {item.label}

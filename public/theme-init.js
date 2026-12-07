@@ -48,7 +48,8 @@
         mineral: ["#2B3D4F", "#EDE3D2", "#9E363A"],
         nordic: ["#222A35", "#F3DFD1", "#6B7032"],
         prussian: ["#1F3D5A", "#F5E9D7", "#8A2F40"],
-        neutral: ["#242424", "#EDEDED", "#2F55C0"]
+        neutral: ["#242424", "#EDEDED", "#2F55C0"],
+        spectrum: ["#1F2438", "#F6F4EF", "#B0423F", 1]
       };
       var pid = localStorage.getItem("pm:palette");
       var P = PAL[pid] || PAL.green;
@@ -68,6 +69,7 @@
       var root = document.documentElement;
       root.setAttribute("data-skin", "folio");
       for (var key in k) root.style.setProperty("--f-" + key, k[key]);
+      root.style.setProperty("--f-chroma", P[3] ? "1" : "0");
       root.style.setProperty("--bg", k.bg);
       root.style.setProperty("--surface", k.surface);
       root.style.setProperty("--ink", k.text);

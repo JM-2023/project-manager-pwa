@@ -10,6 +10,8 @@ import { useFolio } from "./context";
 import { Icon } from "./Icon";
 import { flyCard } from "./motion";
 import { Odometer } from "./Odometer";
+import { hue, OUTPUT, PROGRESS } from "./hue";
+import { markHue } from "./progressParts";
 import { Ruler, ownerOf, type Contribution } from "./Ruler";
 import { useFolioStrings } from "./strings";
 import { TaskList, useRowController } from "./TaskList";
@@ -140,7 +142,8 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
   for (const task of live) {
     const c = tw ? (importanceWeight(getTaskImportance(task)) * getTaskProgress(task)) / tw : 0;
     if (c > 0) {
-      contrib.push({ id: task.id, a: acc, b: acc + c });
+      const mark = task.project_id ? marks.get(task.project_id) : undefined;
+      contrib.push({ id: task.id, a: acc, b: acc + c, hue: mark ? markHue(mark) : null });
       acc += c;
     }
   }
@@ -295,12 +298,19 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
             <div className="f-band__stats">
               {[
                 { label: f.today.core, v: sum.corePercent, unit: "%", d: 200, n: 1 },
-                { label: f.today.output, v: sum.outputCount, unit: "", d: 240, n: 1 },
-                { label: f.today.blocked, v: sum.blockedCount, unit: "", d: 280, n: 1 }
+                { label: f.today.output, v: sum.outputCount, unit: "", d: 240, n: 1, tint: sum.outputCount ? hue(OUTPUT, "var(--f-onInk)", true) : undefined },
+                {
+                  label: f.today.blocked,
+                  v: sum.blockedCount,
+                  unit: "",
+                  d: 280,
+                  n: 1,
+                  tint: sum.blockedCount ? `color-mix(in srgb, var(--f-accentOnInk) calc(var(--f-chroma) * 100%), var(--f-onInk))` : undefined
+                }
               ].map((s) => (
                 <div key={s.label} className="f-band__stat">
                   <span>{s.label}</span>
-                  <span className="f-num f-band__statv" aria-label={`${s.label} ${s.v}${s.unit}`}>
+                  <span className="f-num f-band__statv" aria-label={`${s.label} ${s.v}${s.unit}`} style={s.tint ? { color: s.tint } : undefined}>
                     <Odometer value={s.v} digits={s.n} delay={s.d} />
                     <span className="f-band__unit">{s.unit}</span>
                   </span>
@@ -344,7 +354,7 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
                       aria-label={`${formatDayLabel(w.date, lang)} ${w.v ?? 0}%`}
                       onClick={() => !w.on && onDateChange(w.date)}
                     >
-                      <span className="f-week__bar" style={{ height: `${Math.max(2, w.v ?? 0)}%`, background: w.on ? "var(--f-ink)" : "var(--f-line2)" }} />
+                      <span className="f-week__bar" style={{ height: `${Math.max(2, w.v ?? 0)}%`, background: w.on ? hue(PROGRESS, "var(--f-ink)") : "var(--f-line2)" }} />
                       <span
                         className="f-week__val f-num"
                         style={{ bottom: `calc(${Math.max(2, w.v ?? 0)}% + 6px)`, color: w.on ? "var(--f-text)" : "var(--f-muted)" }}

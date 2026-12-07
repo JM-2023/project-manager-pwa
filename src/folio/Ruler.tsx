@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "./controls";
+import { hue, PROGRESS, type Hue } from "./hue";
 
 export interface Contribution {
   id: string;
   /** Where this task's share of the filled points starts and ends (0–100). */
   a: number;
   b: number;
+  /** The task's project hue, for the colourful palette (progress when it has none). */
+  hue?: Hue | null;
 }
 
 export function ownerOf(contrib: Contribution[], k: number): number {
@@ -107,11 +110,11 @@ export function Ruler({
     if (k === headK) c = pos > 0 ? "var(--f-accentOnInk)" : "var(--f-inkMuted)";
     else if (filled) {
       const ow = k === 0 ? 0 : ownerOf(contrib, k);
-      c = "var(--f-onInk)";
+      c = hue(contrib[ow]?.hue ?? PROGRESS, "var(--f-onInk)", true);
       op = focusChunk >= 0 ? (ow === focusChunk ? 1 : 0.42) : ow % 2 ? 0.76 : 1;
     }
     if (!sweeping && preview != null && preview > value && k > value && k <= preview) {
-      c = "var(--f-onInk)";
+      c = hue(PROGRESS, "var(--f-onInk)", true);
       op = k === preview ? 0.6 : 0.34;
     }
     if (!sweeping && preview != null && preview < value && k > preview && k <= value) op = 0.3;
@@ -168,7 +171,7 @@ export function Ruler({
  * A plain light ruler (project and calendar summaries): ink ticks up to the
  * value, an accent head, the same glide.
  */
-export function LightRuler({ value, height = 32, ariaLabel }: { value: number; height?: number; ariaLabel: string }) {
+export function LightRuler({ value, height = 32, ariaLabel, tint = PROGRESS }: { value: number; height?: number; ariaLabel: string; tint?: Hue }) {
   const { pos } = useGlide(value, 120);
   const hi = Math.round(pos);
   const ticks = [];
@@ -183,7 +186,7 @@ export function LightRuler({ value, height = 32, ariaLabel }: { value: number; h
         className="f-tick f-tick--thin"
         style={{
           height: head ? height : Math.round(b0 + (i <= pos ? sw : 0)),
-          background: head ? "var(--f-accent)" : i <= pos ? "var(--f-ink)" : "var(--f-line2)"
+          background: head ? "var(--f-accent)" : i <= pos ? hue(tint, "var(--f-ink)") : "var(--f-line2)"
         }}
       />
     );
@@ -212,7 +215,7 @@ export function LightRuler({ value, height = 32, ariaLabel }: { value: number; h
 }
 
 /** A short strip of ticks for a list row (10 or 40 marks). */
-export function TickStrip({ pct, n, tall }: { pct: number; n: number; tall: number }) {
+export function TickStrip({ pct, n, tall, tint = PROGRESS }: { pct: number; n: number; tall: number; tint?: Hue }) {
   const filled = Math.round(pct / (100 / n));
   return (
     <span className="f-strip" aria-hidden="true" style={{ height: tall }}>
@@ -221,7 +224,7 @@ export function TickStrip({ pct, n, tall }: { pct: number; n: number; tall: numb
           key={i}
           style={{
             height: (i + 1) % 5 === 0 ? tall : Math.round(tall * 0.62),
-            background: i < filled ? "var(--f-ink)" : "var(--f-line2)",
+            background: i < filled ? hue(tint, "var(--f-ink)") : "var(--f-line2)",
             transitionDelay: `${i * 18}ms`
           }}
         />

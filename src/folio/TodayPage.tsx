@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { bucketTasksByDay, isCalendarTask, taskRecordDate } from "../lib/calendarStats";
-import { addDays, formatDayLabel, weekdayLong, weekdayShort } from "../lib/dates";
+import { addDays, formatDayLabel, weekdayLong, weekdayLongNames, weekdayShort } from "../lib/dates";
 import { getTaskImportance, getTaskProgress, importancePriority, importanceWeight, summarizeProgress, type TaskProgress } from "../lib/progress";
 import { useI18n } from "../lib/i18n";
 import { useToday } from "../lib/useToday";
@@ -10,6 +10,7 @@ import { useFolio } from "./context";
 import { Icon } from "./Icon";
 import { flyCard } from "./motion";
 import { Odometer } from "./Odometer";
+import { Stable } from "./Stable";
 import { hue, OUTPUT, PROGRESS } from "./hue";
 import { markHue } from "./progressParts";
 import { Ruler, ownerOf, type Contribution } from "./Ruler";
@@ -209,22 +210,29 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
 
   const [, month, day] = viewDate.split("-").map(Number);
   const eyebrow = `${weekdayLong(viewDate, lang)} · ${f.week(isoWeek(viewDate))}`;
-  const monthAbbr = new Date(`${viewDate}T00:00:00`).toLocaleDateString("en-US", { month: "short" });
+  const monthAbbr = (mo: number) => new Date(2026, mo - 1, 1).toLocaleDateString("en-US", { month: "short" });
+  const titleLine = (mo: number, d: number) =>
+    lang === "zh" ? (
+      <>
+        <span className="f-num">{mo}</span>
+        <span className="f-date-title__unit">月</span>
+        <Odometer value={d} digits={1} className="f-num" />
+        <span className="f-date-title__unit">日</span>
+      </>
+    ) : (
+      <>
+        <span className="f-date-title__word">{monthAbbr(mo)}</span>
+        <Odometer value={d} digits={1} className="f-num" />
+      </>
+    );
+  // The arrows follow the title, so the title holds the room of its widest
+  // day: every month that can be named (the two-digit ones in Chinese) with a
+  // two-digit day, and every weekday over the eyebrow (Stable.tsx).
+  const titleGhosts = (lang === "zh" ? [10, 11, 12] : Array.from({ length: 12 }, (_, i) => i + 1)).map((mo) => titleLine(mo, 28));
+  const eyebrowGhosts = weekdayLongNames(lang).map((name) => <span className="f-eyebrow">{`${name} · ${f.week(53)}`}</span>);
   const dateTitle = (
     <h1 className="f-date-title" aria-label={formatDayLabel(viewDate, lang)}>
-      {lang === "zh" ? (
-        <>
-          <span className="f-num">{month}</span>
-          <span className="f-date-title__unit">月</span>
-          <Odometer value={day} digits={1} className="f-num" />
-          <span className="f-date-title__unit">日</span>
-        </>
-      ) : (
-        <>
-          <span className="f-date-title__word">{monthAbbr}</span>
-          <Odometer value={day} digits={1} className="f-num" />
-        </>
-      )}
+      <Stable ghosts={titleGhosts}>{titleLine(month, day)}</Stable>
     </h1>
   );
 
@@ -232,6 +240,19 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
     <div className="f-today__arrows">
       <button ref={prevRef} type="button" className="f-btn f-ib f-press" aria-label={m.today.prevDay} onClick={() => onDateChange(addDays(viewDate, -1))}>
         <Icon name="left" size={17} stroke={2} />
+      </button>
+      {/* Always there, between the arrows (as in a desk calendar app): a
+          button that only appeared away from today pushed the header about. */}
+      <button
+        type="button"
+        className="f-btn f-tb f-press f-today__now"
+        aria-disabled={isToday || undefined}
+        aria-label={isToday ? undefined : m.today.backToToday}
+        onClick={() => {
+          if (!isToday) onDateChange(today);
+        }}
+      >
+        {f.dayWord.today}
       </button>
       <button ref={nextRef} type="button" className="f-btn f-ib f-press" aria-label={m.today.nextDay} onClick={() => onDateChange(addDays(viewDate, 1))}>
         <Icon name="right" size={17} stroke={2} />
@@ -242,7 +263,14 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
   const rolloverButton = (
     <button type="button" className="f-btn f-ob f-press" aria-label={m.today.rolloverAria} onClick={rollover} disabled={unfinished.length === 0}>
       <Icon name="rollover" size={16} />
-      {wide ? f.today.rollover : f.today.rolloverShort}
+      {wide ? (
+        <>
+          <span className="f-today__rollLong">{f.today.rollover}</span>
+          <span className="f-today__rollShort">{f.today.rolloverShort}</span>
+        </>
+      ) : (
+        f.today.rolloverShort
+      )}
       <span className="f-num f-muted">
         <Odometer value={unfinished.length} digits={1} />
       </span>
@@ -261,17 +289,14 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
     <main className="page-content f-page f-today">
       <header className="f-head f-today__head">
         <div className="f-head__text">
-          <span key={`e${swap}`} className="f-eyebrow f-fadein">
-            {eyebrow}
-          </span>
+          <Stable ghosts={eyebrowGhosts}>
+            <span key={`e${swap}`} className="f-eyebrow f-fadein">
+              {eyebrow}
+            </span>
+          </Stable>
           {dateTitle}
         </div>
         {arrows}
-        {!isToday ? (
-          <button type="button" className="f-btn f-tb f-press f-today__back" onClick={() => onDateChange(today)}>
-            {m.today.backToToday}
-          </button>
-        ) : null}
         <span className="f-flex" />
         {wide ? (
           <>

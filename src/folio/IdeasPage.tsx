@@ -191,6 +191,7 @@ function Group({
   const items: MenuItem[] = [
     {
       label: f.ideas.rename,
+      icon: "pen",
       onSelect: () =>
         window.setTimeout(() => {
           nameRef.current?.focus();
@@ -199,6 +200,7 @@ function Group({
     },
     {
       label: confirm ? f.ideas.confirmDelete : f.ideas.deleteGroup,
+      icon: "trash",
       hint: confirm ? f.ideas.deleteGroupHint(ideas.length) : undefined,
       danger: true,
       strong: confirm,

@@ -300,11 +300,11 @@ function TaskRowImpl({
   );
 
   const moreItems: MenuItem[] = [
-    { label: f.row.copyPrev, onSelect: () => ctx.onCopy(task, -1) },
-    { label: f.row.copyNext, onSelect: () => ctx.onCopy(task, 1) },
-    { label: f.row.movePrev, hint: "⌘←", onSelect: () => ctx.onMove(task, -1) },
-    { label: f.row.moveNext, hint: "⌘→", onSelect: () => ctx.onMove(task, 1) },
-    { label: f.row.delete, hint: "⌫", danger: true, separatorBefore: true, onSelect: () => ctx.onDelete(task) }
+    { label: f.row.copyPrev, icon: "copy", onSelect: () => ctx.onCopy(task, -1) },
+    { label: f.row.copyNext, icon: "copy", onSelect: () => ctx.onCopy(task, 1) },
+    { label: f.row.movePrev, icon: "movePrev", keys: "⌘←", separatorBefore: true, onSelect: () => ctx.onMove(task, -1) },
+    { label: f.row.moveNext, icon: "moveNext", keys: "⌘→", onSelect: () => ctx.onMove(task, 1) },
+    { label: f.row.delete, icon: "trash", keys: "⌫", danger: true, separatorBefore: true, onSelect: () => ctx.onDelete(task) }
   ];
   const projectItems: MenuItem[] = [
     ...ctx.projects.map((p) => ({

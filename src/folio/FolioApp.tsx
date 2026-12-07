@@ -11,6 +11,7 @@ import { prefersReducedMotion, useLayer, useWide } from "./controls";
 import { FolioNav } from "./FolioNav";
 import { FolioToast } from "./FolioToast";
 import { Icon } from "./Icon";
+import { Logo } from "./Logo";
 import { buildMarkMap } from "./progressParts";
 import { useFolioStrings } from "./strings";
 import { FolioToday } from "./TodayPage";
@@ -130,24 +131,15 @@ function StatusLine({
   );
 }
 
-/* ---------- the logo ---------- */
-
-function Logo({ size }: { size: number }) {
-  return (
-    <span className="f-logo" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 24 24" width={Math.round(size * 0.55)} height={Math.round(size * 0.55)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M6.5 8.5h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM8 5.5h9.5a2 2 0 0 1 2 2V16M7.8 13h5.4" />
-      </svg>
-    </span>
-  );
-}
-
 /* ---------- the phone drawer: the page lifts aside, the nav is beneath ---------- */
 
 const OPEN_MS = 560;
 const CLOSE_MS = 460;
 const LIFT = 90;
 const SLIVER = 72;
+/** The lifted page tips toward you at its free (left) edge, as a sheet does when picked up by it. */
+const TILT = 7;
+const PERSPECTIVE = 1200;
 
 function useDrawer() {
   const [open, setOpen] = useState(false);
@@ -434,8 +426,14 @@ function PhoneShell({
   };
 
   const reduced = prefersReducedMotion();
-  const s = 1200 / (1200 - LIFT);
-  const X = vw / 2 + (vw / 2 - SLIVER) / s;
+  // Where the tipped, lifted page's left edge lands: SLIVER from the right.
+  // Its edge sits at -vw/2 from the page's centre; rotateY(TILT) brings it
+  // forward by vw/2·sin and in by cos, then the lift and the perspective scale it.
+  const tilt = (TILT * Math.PI) / 180;
+  const edgeZ = LIFT + (vw / 2) * Math.sin(tilt);
+  const X = ((vw / 2 - SLIVER) * (PERSPECTIVE - edgeZ)) / PERSPECTIVE + (vw / 2) * Math.cos(tilt);
+  const liftTransform = `translate3d(${X.toFixed(1)}px,0,${LIFT}px) rotateY(${TILT}deg)`;
+  const restTransform = "translate3d(0,0,0) rotateY(0deg)";
   const dur = open ? OPEN_MS : CLOSE_MS;
   const ease = "cubic-bezier(.32,.72,0,1)";
   const stageStyle: React.CSSProperties = reduced
@@ -443,11 +441,17 @@ function PhoneShell({
     : {
         // Closed and settled: no transform at all, so fixed and sticky
         // descendants position against the viewport again.
-        transform: open ? `translate3d(${X.toFixed(1)}px,0,${LIFT}px)` : drawer.pinned ? "translate3d(0,0,0)" : undefined,
-        borderRadius: open ? 8 : 0,
-        boxShadow: open ? "0 0 0 1px var(--f-line2)" : "0 0 0 0 transparent",
-        transition: `transform ${dur}ms ${ease}, border-radius ${dur}ms ${ease}, box-shadow ${dur}ms ease`
+        transform: open ? liftTransform : drawer.pinned ? restTransform : undefined,
+        borderRadius: open ? 12 : 0,
+        // Settled, drop the transition too, or removing the rest transform
+        // runs a no-op transition that keeps a transform on for its length.
+        transition: drawer.pinned ? `transform ${dur}ms ${ease}, border-radius ${dur}ms ${ease}` : undefined
       };
+  const shadowStyle: React.CSSProperties = {
+    transform: open ? liftTransform : restTransform,
+    opacity: open ? 1 : 0,
+    transition: `transform ${dur}ms ${ease}, opacity ${dur}ms ${open ? "cubic-bezier(.2,.7,.2,1)" : ease}`
+  };
 
   return (
     <div className={`f-app f-app--phone${drawer.pinned ? " is-pinned" : ""}`} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (swipe.current = null)}>
@@ -474,6 +478,7 @@ function PhoneShell({
       </aside>
 
       <div className="f-stageWrap">
+        {drawer.pinned && !reduced ? <span className="f-stage__shadow" aria-hidden="true" style={shadowStyle} /> : null}
         <div ref={stageRef} className="f-stage" style={stageStyle}>
           <div ref={innerRef} className="f-stage__inner" style={drawer.pinned ? { transform: `translateY(${-drawer.savedY.current}px)` } : undefined}>
             <div
@@ -497,7 +502,7 @@ function PhoneShell({
             </div>
             {children}
           </div>
-          <span className="f-stage__dim" aria-hidden="true" style={{ opacity: open ? 0.42 : 0, transition: `opacity ${dur}ms ${ease}` }} />
+          <span className="f-stage__dim" aria-hidden="true" style={{ opacity: open ? 1 : 0, transition: `opacity ${dur}ms ${ease}` }} />
           {open ? <button type="button" className="f-btn f-stage__scrim" aria-label={f.closeSidebar} data-f-layer="" onClick={() => drawer.hide()} /> : null}
         </div>
       </div>

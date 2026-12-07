@@ -29,6 +29,7 @@ import { useFolio } from "./context";
 import { Seg } from "./controls";
 import { Icon } from "./Icon";
 import { Odometer } from "./Odometer";
+import { Stable } from "./Stable";
 import { hue, IMPORTANCE, OUTPUT, PROGRESS } from "./hue";
 import { ImpLabel, Mark, markHue, MiniCells, type MarkKind } from "./progressParts";
 import { useFolioStrings } from "./strings";
@@ -253,6 +254,32 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
   const titleSub = view === "week" ? `${md(range.start)} – ${md(range.end)}` : "";
   const rangeText =
     view === "month" ? `${md(range.start)} – ${md(range.end)}` : view === "week" ? `${md(range.start)} – ${md(range.end)}` : `${f.calendar.monthName(1)} – ${f.calendar.monthName(12)}`;
+  const titleLine = (parts: Array<string | number>, sub: string) => (
+    <>
+      <span className="f-date-title__main">
+        {parts.map((part, i) =>
+          typeof part === "string" && !/^\d+$/.test(part) ? (
+            <span key={i} className="f-date-title__unit">
+              {part}
+            </span>
+          ) : (
+            <Odometer key={i} value={Number(part)} digits={1} className="f-num" />
+          )
+        )}
+      </span>
+      {sub ? <span className="f-date-title__sub">{sub}</span> : null}
+    </>
+  );
+  // The arrows follow the title, so it holds the room of the widest title
+  // this view can show (Stable.tsx): every month that can be named (the
+  // two-digit ones in Chinese), or a two-digit week over its widest span.
+  const monthsToReserve = lang === "zh" ? [10, 11, 12] : Array.from({ length: 12 }, (_, i) => i + 1);
+  const titleGhosts =
+    view === "month"
+      ? monthsToReserve.map((m) => titleLine(f.calendar.monthTitle(y, m), ""))
+      : view === "week"
+        ? monthsToReserve.map((m) => titleLine(f.calendar.weekTitle(y, 53), `${f.calendar.monthDay(m, 28)} – ${f.calendar.monthDay(m, 28)}`))
+        : [];
   const eyebrow = `${f.dayWord.today} ${md(today)} · ${weekdayShort(today, lang)} · ${f.week(isoWeek(today))}`;
   const swapAnim = swap ? `f-swap${swap % 2 ? "A" : "B"} 380ms cubic-bezier(.22,1,.36,1) both` : undefined;
   const swapStyle = { animation: swapAnim, ["--sx" as string]: `${dir * 22}px` };
@@ -291,31 +318,28 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
         <div className="f-head__text">
           <span className="f-eyebrow">{eyebrow}</span>
           <h1 className="f-date-title" aria-label={titleParts.join("")}>
-            {titleParts.map((part, i) =>
-              typeof part === "string" && !/^\d+$/.test(part) ? (
-                <span key={i} className="f-date-title__unit">
-                  {part}
-                </span>
-              ) : (
-                <Odometer key={i} value={Number(part)} digits={1} className="f-num" />
-              )
-            )}
-            {titleSub ? <span className="f-date-title__sub">{titleSub}</span> : null}
+            <Stable ghosts={titleGhosts}>{titleLine(titleParts, titleSub)}</Stable>
           </h1>
         </div>
         <div className="f-today__arrows">
           <button type="button" className="f-btn f-ib f-press" aria-label={lang === "zh" ? "上一时段" : "Previous"} onClick={() => go(-1)}>
             <Icon name="left" size={17} stroke={2} />
           </button>
+          <button
+            type="button"
+            className="f-btn f-tb f-press f-today__now"
+            aria-disabled={isCurrent || undefined}
+            aria-label={isCurrent ? undefined : lang === "zh" ? "回到当前时段" : "Back to Now"}
+            onClick={() => {
+              if (!isCurrent) jump();
+            }}
+          >
+            {f.dayWord.today}
+          </button>
           <button type="button" className="f-btn f-ib f-press" aria-label={lang === "zh" ? "下一时段" : "Next"} onClick={() => go(1)}>
             <Icon name="right" size={17} stroke={2} />
           </button>
         </div>
-        {!isCurrent ? (
-          <button type="button" className="f-btn f-tb f-press f-today__back" onClick={jump}>
-            {lang === "zh" ? "回到当前时段" : "Back to Now"}
-          </button>
-        ) : null}
         <span className="f-flex" />
         <div className="f-calendar__segs">
           <Seg

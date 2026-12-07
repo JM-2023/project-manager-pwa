@@ -52,7 +52,8 @@
         spectrum: ["#1F2438", "#F6F4EF", "#B0423F", 1]
       };
       var pid = localStorage.getItem("pm:palette");
-      var P = PAL[pid] || PAL.green;
+      // Unset (never picked) is Spectrum, the default; keep in step with skin.ts.
+      var P = PAL[pid] || PAL.spectrum;
       var dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
       var hx = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
       var mx = function (a, b, f) {

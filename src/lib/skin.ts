@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { folioTokens, paletteById, type FolioTokens } from "../folio/tokens";
+import { DEFAULT_PALETTE_ID, folioTokens, paletteById, type FolioTokens } from "../folio/tokens";
 import { syncChromeColor } from "./chromeColor";
 
 /**
@@ -14,9 +14,13 @@ export type Skin = "classic" | "folio";
 
 const SKIN_KEY = "pm:skin";
 const PALETTE_KEY = "pm:palette";
-/** What an unset key means; only the other choice is written. */
+/**
+ * What an unset key means: Folio in the Spectrum palette. A choice the
+ * user makes is always written, even when it equals today's default, so a
+ * later change of default never overrides a pick.
+ */
 const DEFAULT_SKIN: Skin = "folio";
-const DEFAULT_PALETTE = "green";
+const DEFAULT_PALETTE = DEFAULT_PALETTE_ID;
 
 /**
  * Classic token names a Folio page still reads through the shared
@@ -144,8 +148,7 @@ export function setSkin(next: Skin): void {
   const swap = () => {
     skin = next;
     try {
-      if (next === DEFAULT_SKIN) localStorage.removeItem(SKIN_KEY);
-      else localStorage.setItem(SKIN_KEY, next);
+      localStorage.setItem(SKIN_KEY, next);
     } catch {
       /* private mode: the in-memory choice still applies */
     }
@@ -165,8 +168,7 @@ export function setFolioPalette(id: string): void {
   if (id === palette) return;
   palette = paletteById(id).id;
   try {
-    if (palette === DEFAULT_PALETTE) localStorage.removeItem(PALETTE_KEY);
-    else localStorage.setItem(PALETTE_KEY, palette);
+    localStorage.setItem(PALETTE_KEY, palette);
   } catch {
     /* private mode */
   }

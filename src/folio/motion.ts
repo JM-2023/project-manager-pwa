@@ -1,3 +1,4 @@
+import { rootIsDark } from "../lib/skin";
 import { prefersReducedMotion } from "./controls";
 
 /**
@@ -84,4 +85,83 @@ export function landIn(el: Element | null, index = 0) {
     easing: "cubic-bezier(.22,1,.36,1)",
     fill: "backwards"
   });
+}
+
+/* ---------- a selection that lifts off, drifts and settles ----------
+ * The highlight on a list gathers into a soft glow at the centre of the
+ * row it leaves, drifts to the picked row, then spreads out to fill it.
+ * `slab` carries only the vertical position (its centre); `blob` is the
+ * shape inside it, centred on that point; `glow` brightens it in flight. */
+
+export interface GlideFrom {
+  /** Centre of the highlight, from the top of the list. */
+  cy: number;
+  width: number;
+  height: number;
+}
+
+const GATHER_MS = 170;
+const SPREAD_MS = 360;
+
+export function glideSelection(
+  parts: { slab: HTMLElement; blob: HTMLElement; glow: HTMLElement | null },
+  from: GlideFrom,
+  to: GlideFrom
+): Animation[] {
+  const { slab, blob, glow } = parts;
+  if (prefersReducedMotion()) return [];
+  const dist = Math.abs(to.cy - from.cy);
+  // A glow already in flight (a second pick mid-way) skips the gather.
+  const gathered = from.width < to.width * 0.6;
+  const G = gathered ? 0 : GATHER_MS;
+  const T = Math.round(Math.min(440, Math.max(200, 150 + dist * 0.75)));
+  const S = SPREAD_MS;
+  const total = G + T + S;
+  const at = (ms: number) => ms / total;
+
+  const bh = Math.round(to.height * 0.8);
+  const bw = Math.round(Math.min(bh * 1.7, to.width * 0.42));
+  // Stretched along the way it moves, thinner across.
+  const stretch = dist > to.height * 0.6 ? 1.32 : 1.08;
+  const full = (w: number, h: number) => ({ width: `${w}px`, height: `${h}px`, borderRadius: "4px", filter: "blur(0px)" });
+  const ball = (k = 1) => ({ width: `${Math.round(bw / Math.sqrt(k))}px`, height: `${Math.round(bh * k)}px`, borderRadius: "50%", filter: "blur(9px)" });
+
+  const shape: Keyframe[] = gathered
+    ? [
+        { offset: 0, width: `${from.width}px`, height: `${from.height}px`, borderRadius: "50%", filter: "blur(9px)", easing: "cubic-bezier(.4,0,.6,1)" },
+        { offset: at(T * 0.5), ...ball(stretch), easing: "cubic-bezier(.4,0,.6,1)" },
+        { offset: at(T), ...ball(), easing: "cubic-bezier(.2,1.1,.32,1)" },
+        { offset: 1, ...full(to.width, to.height) }
+      ]
+    : [
+        { offset: 0, ...full(from.width, from.height), easing: "cubic-bezier(.5,0,.7,.45)" },
+        { offset: at(G), ...ball(), easing: "cubic-bezier(.4,0,.6,1)" },
+        { offset: at(G + T * 0.5), ...ball(stretch), easing: "cubic-bezier(.4,0,.6,1)" },
+        { offset: at(G + T), ...ball(), easing: "cubic-bezier(.2,1.1,.32,1)" },
+        { offset: 1, ...full(to.width, to.height) }
+      ];
+  const move: Keyframe[] = [
+    { offset: 0, transform: `translateY(${from.cy}px)` },
+    { offset: at(G), transform: `translateY(${from.cy}px)`, easing: "cubic-bezier(.45,0,.2,1)" },
+    { offset: at(G + T), transform: `translateY(${to.cy}px)` },
+    { offset: 1, transform: `translateY(${to.cy}px)` }
+  ];
+  const runs = [slab.animate(move, { duration: total }), blob.animate(shape, { duration: total })];
+  if (glow) {
+    // On a dark page the glow is light and can be bright; on a light page
+    // the same boost reads as a smudge, so it stays faint there.
+    const lift = rootIsDark() ? 0.18 : 0.06;
+    runs.push(
+      glow.animate(
+        [
+          { offset: 0, opacity: gathered ? lift : 0 },
+          { offset: at(G), opacity: lift },
+          { offset: at(G + T), opacity: lift, easing: "ease-out" },
+          { offset: 1, opacity: 0 }
+        ],
+        { duration: total }
+      )
+    );
+  }
+  return runs;
 }

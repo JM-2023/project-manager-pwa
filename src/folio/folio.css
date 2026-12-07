@@ -586,8 +586,11 @@ button.f-status:hover { background: var(--f-sunken); }
 .f-projects__layout { display: flex; gap: 28px; align-items: flex-start; }
 .f-projects__side { flex: none; width: 300px; display: flex; flex-direction: column; gap: 12px; }
 .f-plist { position: relative; overflow: hidden; display: flex; flex-direction: column; }
-.f-plist__slab { position: absolute; left: 0; right: 0; top: 0; background: var(--f-sel); transition: transform 420ms var(--f-spring); pointer-events: none; }
-.f-plist__slab::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--f-ink); }
+/* The selection highlight: the slab carries its centre, the blob its shape
+   (lib: motion.ts glideSelection gathers, drifts and spreads it). */
+.f-plist__slab { position: absolute; left: 0; right: 0; top: 0; height: 0; pointer-events: none; }
+.f-plist__blob { position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); border-radius: 4px; background: var(--f-sel); overflow: hidden; }
+.f-plist__glow { position: absolute; inset: 0; border-radius: inherit; background: var(--f-ink); opacity: 0; }
 .f-prow { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 0 16px 0 18px; box-sizing: border-box; text-align: left; box-shadow: inset 0 -1px 0 var(--f-line); }
 .f-prow__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .f-prow__name { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

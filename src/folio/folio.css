@@ -956,12 +956,21 @@ button.f-orow:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-microticks > span { width: 2px; transition: background-color 240ms; }
 .f-microticks--tall { height: 12px; }
 .f-wcols { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.f-wcol { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 520px; padding: 14px 10px; box-sizing: border-box; border-radius: 12px; text-align: left; transition: background-color 300ms; min-width: 0; }
+.f-wcol { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 520px; padding: 14px 10px; box-sizing: border-box; border-radius: 12px; text-align: left; transition: background-color 300ms; min-width: 0; container-type: inline-size; }
 @media (hover: hover) {
   .f-wcol:not([aria-pressed="true"]):hover .f-dcell__ring { opacity: .3; }
 }
 .f-wcol__top { display: flex; align-items: baseline; justify-content: space-between; }
-.f-wcol__v { font-size: 30px; line-height: 1; }
+/* The day's value takes its size from its column, not the window: the
+   columns narrow with the side panel and on phones, and "100%" (the widest
+   value, about 2.5em at small sizes) has to fit whatever is left, so it is at most 38% of
+   the column's content width. */
+.f-wcol__v { font-size: min(30px, 38cqi); line-height: 1; }
+/* An English weekday and its date don't fit side by side in a phone column;
+   stacked they do (Chinese weekdays are one character and stay in a row). */
+@container (max-width: 46px) {
+  :root:lang(en) .f-wcol__top { flex-direction: column; align-items: flex-start; gap: 3px; }
+}
 .f-wcol__tasks { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
 .f-wcol__task { display: flex; flex-direction: column; gap: 5px; font-size: 12px; line-height: 16px; }
 .f-year { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -1251,7 +1260,7 @@ html[data-skin="folio"] .passcode-overlay .passcode-cancel:hover:not(:disabled) 
   .f-wcol { border-radius: 8px; }
   .f-wcols { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .f-wcol { min-height: 260px; padding: 10px 5px; gap: 6px; }
-  .f-wcol__v { font-size: 19px; }
+  .f-wcol__v { font-size: min(19px, 38cqi); }
   .f-wcol__task { font-size: 11px; line-height: 14px; }
   .f-wcol .f-minicells { display: none; }
   .f-year { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

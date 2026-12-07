@@ -19,6 +19,31 @@ function newShellCacheName() {
   return `${SHELL_CACHE_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
+// A static host that falls back to the app's HTML answers a content-hashed
+// path it doesn't have with that HTML and status 200 — for a few moments
+// while a new deployment spreads, an edge can still be on the old one. Stored
+// as a stylesheet or script, that answer would break every later load, so
+// an HTML response never stands in for a hashed asset.
+function isUsableAsset(response) {
+  if (!response || !response.ok) return false;
+  return !(response.headers.get("Content-Type") ?? "").includes("text/html");
+}
+
+function servable(request, response) {
+  if (!response) return false;
+  return !HASHED_ASSET.test(new URL(request.url).pathname) || isUsableAsset(response);
+}
+
+// The browser's HTTP cache may hold the bad answer as immutable, so a second
+// try goes past it to the network.
+async function fetchAsset(request) {
+  const first = await fetch(request);
+  if (isUsableAsset(first)) return first;
+  const second = await fetch(request, { cache: "reload" });
+  if (isUsableAsset(second)) return second;
+  throw new Error(`Could not cache ${new URL(request.url).pathname}: ${second.status}`);
+}
+
 function hashedAssetsFromHtml(html) {
   const assets = new Set();
   const attribute = /(?:src|href)=["']([^"']+)["']/g;
@@ -83,7 +108,10 @@ async function stageCompleteShell(indexResponse, html) {
     // Write the HTML last. Every candidate therefore has all resources used by
     // that exact document before it can become active. Unhashed files bypass a
     // potentially stale browser HTTP cache; content-hashed assets stay cheap.
-    await staged.addAll([...staticRequests, ...hashedAssets]);
+    await staged.addAll(staticRequests);
+    const assetRequests = hashedAssets.map((path) => new Request(path));
+    const assets = await Promise.all(assetRequests.map((request) => fetchAsset(request)));
+    await Promise.all(assetRequests.map((request, i) => staged.put(request, assets[i])));
     await staged.put("/", indexResponse);
     return stagedName;
   } catch (error) {
@@ -221,7 +249,8 @@ async function candidateMatchesActiveShell(stagedName, html) {
   for (const path of [...STATIC_SHELL, ...hashedAssetsFromHtml(html)]) {
     const [activeResponse, stagedResponse] = await Promise.all([active.match(path), staged.match(path)]);
     if (HASHED_ASSET.test(path)) {
-      if (!activeResponse || !stagedResponse) return false;
+      // An unusable active copy (see isUsableAsset) means the candidate wins.
+      if (!isUsableAsset(activeResponse) || !stagedResponse) return false;
     } else if (!(await responsesHaveSameBody(activeResponse, stagedResponse))) {
       return false;
     }
@@ -269,7 +298,7 @@ async function matchShell(request) {
   if (!activeName) return undefined;
   const active = await caches.open(activeName);
   const activeMatch = await active.match(request);
-  if (activeMatch) return activeMatch;
+  if (servable(request, activeMatch)) return activeMatch;
 
   // The retained previous generation can satisfy a late lazy-chunk request
   // from a tab that loaded before the active pointer changed.
@@ -277,7 +306,7 @@ async function matchShell(request) {
   for (const name of cacheNames) {
     if (name.startsWith(SHELL_CACHE_PREFIX) && name !== activeName) {
       const cached = await (await caches.open(name)).match(request);
-      if (cached) return cached;
+      if (servable(request, cached)) return cached;
     }
   }
   return undefined;
@@ -290,10 +319,14 @@ function cacheFirst(request) {
 
     const runtime = await caches.open(RUNTIME_CACHE_NAME);
     const runtimeMatch = await runtime.match(request);
-    if (runtimeMatch) return { response: runtimeMatch, runtime: null, copy: null };
+    if (servable(request, runtimeMatch)) return { response: runtimeMatch, runtime: null, copy: null };
 
-    const response = await fetch(request);
-    return { response, runtime, copy: response.ok ? response.clone() : null };
+    let response = await fetch(request);
+    if (!isUsableAsset(response)) {
+      const retry = await fetch(request, { cache: "reload" }).catch(() => null);
+      if (isUsableAsset(retry)) response = retry;
+    }
+    return { response, runtime, copy: isUsableAsset(response) ? response.clone() : null };
   })();
 
   return {

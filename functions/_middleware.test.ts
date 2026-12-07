@@ -41,3 +41,39 @@ describe("side addresses", () => {
     expect(response.headers.get("X-Frame-Options")).toBe("DENY");
   });
 });
+
+describe("content-hashed assets", () => {
+  function contextAnswering(url: string, body: string, type: string): AppContext {
+    return {
+      request: new Request(url),
+      next: async () => new Response(body, { status: 200, headers: { "Content-Type": type } })
+    } as unknown as AppContext;
+  }
+
+  it("keeps a real asset for a year", async () => {
+    const response = await onRequest(
+      contextAnswering("https://project-manager-pwa.pages.dev/assets/index-abc123.css", ":root{}", "text/css; charset=utf-8")
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    expect(response.headers.get("Content-Type")).toContain("text/css");
+  });
+
+  it("answers a missing asset with a 404 nobody may store, not the app's HTML", async () => {
+    // Pages falls back to index.html for a path it doesn't have.
+    const response = await onRequest(
+      contextAnswering("https://project-manager-pwa.pages.dev/assets/index-gone99.css", "<!doctype html>", "text/html; charset=utf-8")
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Content-Type")).not.toContain("text/html");
+  });
+
+  it("leaves the app's own HTML outside /assets alone", async () => {
+    const response = await onRequest(
+      contextAnswering("https://project-manager-pwa.pages.dev/", "<!doctype html>", "text/html; charset=utf-8")
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-cache");
+  });
+});

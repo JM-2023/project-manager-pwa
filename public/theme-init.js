@@ -47,7 +47,8 @@
         oldmoney: ["#3B2314", "#F7F1E5", "#1D4E89"],
         mineral: ["#2B3D4F", "#EDE3D2", "#9E363A"],
         nordic: ["#222A35", "#F3DFD1", "#6B7032"],
-        prussian: ["#1F3D5A", "#F5E9D7", "#8A2F40"]
+        prussian: ["#1F3D5A", "#F5E9D7", "#8A2F40"],
+        neutral: ["#242424", "#EDEDED", "#2F55C0"]
       };
       var pid = localStorage.getItem("pm:palette");
       var P = PAL[pid] || PAL.green;

@@ -24,7 +24,11 @@ export const FOLIO_PALETTES: readonly FolioPalette[] = [
   { id: "mineral", p: "#2B3D4F", t: "#EDE3D2", a: "#9E363A" },
   { id: "nordic", p: "#222A35", t: "#F3DFD1", a: "#6B7032" },
   // The classic skin's Prussian ground: Prussian blue, milk apricot, wine red.
-  { id: "prussian", p: "#1F3D5A", t: "#F5E9D7", a: "#8A2F40" }
+  { id: "prussian", p: "#1F3D5A", t: "#F5E9D7", a: "#8A2F40" },
+  // Neutral: a true grey ground (no warm or cool cast), graphite ink, and
+  // one colour, cobalt. Cobalt keeps its contrast on the grey, on the
+  // graphite band and in dark; orange and red faded on one of the three.
+  { id: "neutral", p: "#242424", t: "#EDEDED", a: "#2F55C0" }
 ];
 
 export type FolioPaletteId = (typeof FOLIO_PALETTES)[number]["id"];

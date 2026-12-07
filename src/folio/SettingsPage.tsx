@@ -50,7 +50,7 @@ function Section({ title, hint, children }: { title: string; hint: string; child
         <b>{title}</b>
         <span>{hint}</span>
       </div>
-      <div className="f-card f-sec__card">{children}</div>
+      <div className="f-sec__card">{children}</div>
     </section>
   );
 }

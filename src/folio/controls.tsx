@@ -1,0 +1,315 @@
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { Mark, type MarkKind } from "./progressParts";
+
+/* ---------- layers: one dismiss per tap, one per Escape ----------
+ * A menu, a popover or a sheet registers itself while open. A tap on empty
+ * space or an Escape closes the topmost thing only: an expanded row under
+ * an open menu stays expanded when the tap just closes the menu. */
+
+let openLayers = 0;
+let layersAtPointerDown = 0;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => (layersAtPointerDown = openLayers), true);
+}
+
+export function useLayer(open: boolean): void {
+  useEffect(() => {
+    if (!open) return;
+    openLayers += 1;
+    return () => {
+      openLayers -= 1;
+    };
+  }, [open]);
+}
+
+/** Something above the page (a menu, a dialog) is open, or was when this tap began. */
+export function layerBusy(): boolean {
+  return openLayers > 0 || layersAtPointerDown > 0 || Boolean(document.querySelector("dialog[open]"));
+}
+
+function insideKeep(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (!target.isConnected) return true;
+  return Boolean(target.closest("[data-f-layer], dialog, .undo-toast, .f-toast"));
+}
+
+/**
+ * Close an expanded thing when the tap lands outside it, or on Escape —
+ * not only through its own collapse button. The click (not the press) is
+ * what counts, so a tap on another row's control still lands on that
+ * control before this row folds away.
+ */
+export function useDismiss(active: boolean, refs: Array<RefObject<Element | null>>, onDismiss: () => void, options: { escape?: boolean } = {}) {
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  const refsRef = useRef(refs);
+  refsRef.current = refs;
+  const escape = options.escape ?? true;
+  useEffect(() => {
+    if (!active) return;
+    function onClick(event: MouseEvent) {
+      if (layerBusy() || insideKeep(event.target)) return;
+      const target = event.target as Node | null;
+      if (refsRef.current.some((ref) => ref.current && target && ref.current.contains(target))) return;
+      dismissRef.current();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (!escape || event.key !== "Escape" || openLayers > 0 || document.querySelector("dialog[open]")) return;
+      dismissRef.current();
+    }
+    // Armed a tick later, so the click that opened it doesn't close it.
+    const timer = window.setTimeout(() => {
+      document.addEventListener("click", onClick);
+      document.addEventListener("keydown", onKey);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [active, escape]);
+}
+
+/* ---------- menu ---------- */
+
+export interface MenuItem {
+  label: string;
+  hint?: string;
+  danger?: boolean;
+  strong?: boolean;
+  separatorBefore?: boolean;
+  mark?: MarkKind;
+  checked?: boolean;
+  /** Stay open after choosing (a two-step confirm). */
+  keepOpen?: boolean;
+  onSelect: () => void;
+}
+
+export function Menu({
+  anchor,
+  items,
+  label,
+  width = 212,
+  align = "end",
+  onClose
+}: {
+  anchor: HTMLElement | null;
+  items: MenuItem[];
+  label: string;
+  width?: number;
+  align?: "start" | "end";
+  onClose: () => void;
+}) {
+  useLayer(true);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number; up: boolean } | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useLayoutEffect(() => {
+    function place() {
+      if (!anchor || !menuRef.current) return;
+      const r = anchor.getBoundingClientRect();
+      const h = menuRef.current.offsetHeight;
+      const vw = document.documentElement.clientWidth;
+      const vh = window.innerHeight;
+      let x = align === "end" ? r.right - width : r.left;
+      x = Math.max(8, Math.min(vw - width - 8, x));
+      const up = r.bottom + 6 + h > vh - 8 && r.top - 6 - h > 8;
+      const y = up ? r.top - 6 - h : r.bottom + 6;
+      setPos({ x, y, up });
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [anchor, align, width, items.length]);
+
+  useEffect(() => {
+    menuRef.current?.focus({ preventScroll: true });
+    function onDown(event: PointerEvent) {
+      const t = event.target as Node;
+      if (menuRef.current?.contains(t) || anchor?.contains(t)) return;
+      closeRef.current();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeRef.current();
+        anchor?.focus({ preventScroll: true });
+      }
+    }
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [anchor]);
+
+  function onMenuKey(event: ReactKeyboardEvent) {
+    const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? []);
+    if (!buttons.length) return;
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const n = event.key === "ArrowDown" ? (i + 1) % buttons.length : (i - 1 + buttons.length) % buttons.length;
+      buttons[i < 0 ? (event.key === "ArrowDown" ? 0 : buttons.length - 1) : n].focus();
+    } else if (event.key === "Tab") {
+      closeRef.current();
+    }
+  }
+
+  let n = 0;
+  return createPortal(
+    <div
+      ref={menuRef}
+      className="f-menu"
+      role="menu"
+      aria-label={label}
+      tabIndex={-1}
+      data-f-layer=""
+      onKeyDown={onMenuKey}
+      style={{
+        width,
+        left: pos?.x ?? -9999,
+        top: pos?.y ?? 0,
+        transformOrigin: `${align === "end" ? "100%" : "0"} ${pos?.up ? "100%" : "0"}`,
+        visibility: pos ? "visible" : "hidden"
+      }}
+    >
+      {items.map((item, index) => {
+        const delay = n++ * 18;
+        return (
+          <div key={`${index}-${item.label}`}>
+            {item.separatorBefore ? <div className="f-menu__sep" /> : null}
+            <button
+              type="button"
+              role="menuitem"
+              className={`f-btn f-menu__item${item.danger ? " is-danger" : ""}${item.strong ? " is-strong" : ""}`}
+              style={{ animationDelay: `${delay}ms` }}
+              onClick={() => {
+                item.onSelect();
+                if (!item.keepOpen) closeRef.current();
+              }}
+            >
+              {item.mark ? <Mark kind={item.mark} size={10} /> : null}
+              <span className="f-menu__label">{item.label}</span>
+              {item.checked ? <span className="f-menu__hint">✓</span> : item.hint ? <span className="f-menu__hint">{item.hint}</span> : null}
+            </button>
+          </div>
+        );
+      })}
+    </div>,
+    document.body
+  );
+}
+
+/* ---------- segmented control: padding 4, thumb r4 ---------- */
+
+export function Seg<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  itemWidth
+}: {
+  options: Array<{ id: T; label: ReactNode }>;
+  value: T;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  itemWidth?: number;
+}) {
+  const index = Math.max(0, options.findIndex((option) => option.id === value));
+  return (
+    <div
+      className="f-seg"
+      role="radiogroup"
+      aria-label={ariaLabel}
+      style={{ gridTemplateColumns: `repeat(${options.length}, ${itemWidth ? `${itemWidth}px` : "minmax(0, 1fr)"})` }}
+    >
+      <span
+        className="f-seg__thumb"
+        aria-hidden="true"
+        style={{ width: `calc((100% - 8px) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
+      />
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          role="radio"
+          aria-checked={option.id === value}
+          className="f-btn"
+          onClick={() => onChange(option.id)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- radio row with a sliding underline (importance, sort) ---------- */
+
+export function UnderlineRadio<T extends string | number>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  itemWidth = 44
+}: {
+  options: Array<{ id: T; label: string }>;
+  value: T;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  itemWidth?: number;
+}) {
+  const index = Math.max(0, options.findIndex((option) => option.id === value));
+  return (
+    <div className="f-uradio" role="radiogroup" aria-label={ariaLabel}>
+      <span className="f-uradio__bar" aria-hidden="true" style={{ transform: `translateX(${index * itemWidth + (itemWidth - 24) / 2}px)` }} />
+      {options.map((option) => (
+        <button
+          key={String(option.id)}
+          type="button"
+          role="radio"
+          aria-checked={option.id === value}
+          className="f-btn"
+          style={{ width: itemWidth }}
+          onClick={() => onChange(option.id)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- a fold that springs open/closed via grid rows ---------- */
+
+export function Fold({ open, children, className }: { open: boolean; children: ReactNode; className?: string }) {
+  return (
+    <div className={`f-fold${className ? ` ${className}` : ""}`} style={{ gridTemplateRows: open ? "1fr" : "0fr" }} aria-hidden={open ? undefined : true}>
+      <div style={{ visibility: open ? "visible" : "hidden", transition: `visibility 0s linear ${open ? 0 : 380}ms` }}>{children}</div>
+    </div>
+  );
+}
+
+/** Wide enough for the sidebar layout. */
+export function useWide(): boolean {
+  const query = "(min-width: 900px)";
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setWide(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
+export const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

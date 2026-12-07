@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { BottomNav } from "./components/BottomNav";
 import { ConfirmHost, requestConfirm } from "./components/ConfirmSheet";
+import { FolioApp } from "./folio/FolioApp";
+import { useSkinRoot } from "./lib/skin";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { useTyping } from "./lib/typing";
 import { UndoToast, type UndoNotice } from "./components/UndoToast";
@@ -200,6 +202,8 @@ interface PendingUndo {
 
 export function App() {
   const { m, lang } = useI18n();
+  // Which skin draws the app; the store, sync and actions below are shared.
+  const skin = useSkinRoot();
   const focusedNextIdea = useRef<string | null>(null);
   // At most one action is on offer to take back; offering a new one settles
   // the old. Deleted tasks only leave the view until their undo lapses.
@@ -230,9 +234,9 @@ export function App() {
   const scrollMemory = useRef<Partial<Record<TabId, number>>>({});
   // Every tab change goes through here so the new page settles in (lib/pageTransition).
   // `prepare` runs inside the swap, so its state lands in the same new frame.
-  const switchTab = useCallback((tab: TabId, prepare?: () => void) => {
+  const switchTab = useCallback((tab: TabId, prepare?: () => void, leftAt?: number) => {
     const from = stateRef.current.currentTab;
-    if (tab !== from) scrollMemory.current[from] = window.scrollY;
+    if (tab !== from) scrollMemory.current[from] = leftAt ?? window.scrollY;
     switchPageAnimated(tab !== from, () => {
       prepare?.();
       commit({ type: "setTab", payload: tab });
@@ -279,7 +283,7 @@ export function App() {
       return;
     }
     if (tab === "today") commit({ type: "setSelectedDate", payload: null });
-    if (tab === "search") document.querySelector<HTMLInputElement>(".search-field input")?.focus({ preventScroll: true });
+    if (tab === "search") document.querySelector<HTMLInputElement>(".search-field input, .f-fbox__in")?.focus({ preventScroll: true });
   }, [commit]);
 
   const clientId = useMemo(() => getOrCreateClientId(), []);
@@ -1184,8 +1188,94 @@ export function App() {
     onDeleteNextIdea: deleteNextIdea
   };
 
+  // A nav pick from the Dock, the sidebar or the drawer.
+  function navigate(tab: TabId, leftAt?: number) {
+    if (tab === stateRef.current.currentTab) {
+      reselectTab(tab);
+      return;
+    }
+    switchTab(
+      tab,
+      () => {
+        focusedNextIdea.current = null;
+        if (tab === "today" && stateRef.current.selectedDate !== null) {
+          // Today opens on today; the spot left on another day isn't there.
+          delete scrollMemory.current.today;
+          commit({ type: "setSelectedDate", payload: null });
+        }
+      },
+      leftAt
+    );
+  }
+  const openDay = (date: string) =>
+    switchTab("today", () => {
+      delete scrollMemory.current.today;
+      selectDate(date);
+    });
+  const openIdea = (id: string) =>
+    switchTab("next", () => {
+      delete scrollMemory.current.next;
+      focusedNextIdea.current = id;
+    });
+  const settingsProps = {
+    taskCount: visibleTasks(state.tasks).length,
+    projectCount: visibleProjects(state.projects).length,
+    pendingCount: state.pendingCount,
+    online: state.online,
+    syncStatus: state.syncStatus,
+    lastSync: state.lastSync,
+    lastExport: state.lastExport,
+    syncError: state.error,
+    conflicts: state.conflicts,
+    session: state.session,
+    worklogOverview: summarizeWorklogOverview(visibleTasks(state.tasks)),
+    onImport: handleImport,
+    onExported: (timestamp: string) => commit({ type: "setLastExport", payload: timestamp }),
+    onSync: syncNow,
+    onForceResync: () => {
+      settleUndo();
+      void forceFullResync();
+    },
+    onLogout: () => void handleLogout()
+  };
+
   if (state.authRequired) {
     return <LoginPage onLogin={handleLogin} onSetup={handleSetup} />;
+  }
+
+  if (skin === "folio") {
+    return (
+      <>
+        <FolioApp
+          tab={state.currentTab}
+          onNav={navigate}
+          rememberedScroll={(tab) => scrollMemory.current[tab] ?? 0}
+          pageProps={pageProps}
+          selectedDate={state.selectedDate}
+          onDateChange={selectDate}
+          onOpenDay={openDay}
+          projectTaskCounts={projectTaskCounts}
+          initialIdeaId={focusedNextIdea.current}
+          onOpenIdea={openIdea}
+          settings={settingsProps}
+          undoNotice={undoNotice}
+          typing={typing}
+          onUndo={takeBackUndo}
+          onExpireUndo={expireUndo}
+          offerUndo={offerUndo}
+          purgeTask={purgeTask}
+          status={{
+            online: state.online,
+            pendingCount: state.pendingCount,
+            syncStatus: state.syncStatus,
+            error: state.error,
+            conflicts: state.conflicts.length
+          }}
+          onSync={syncNow}
+        />
+        <ConfirmHost />
+      </>
+    );
   }
 
   return (
@@ -1195,47 +1285,14 @@ export function App() {
         <CalendarPage
           {...pageProps}
           initialDate={state.selectedDate}
-          onOpenDay={(date) =>
-            switchTab("today", () => {
-              delete scrollMemory.current.today;
-              selectDate(date);
-            })
-          }
+          onOpenDay={openDay}
         />
       ) : null}
       {state.currentTab === "projects" ? <ProjectsPage {...pageProps} projectTaskCounts={projectTaskCounts} /> : null}
       {state.currentTab === "next" ? <NextPage {...pageProps} initialIdeaId={focusedNextIdea.current} /> : null}
-      {state.currentTab === "search" ? <SearchPage
-          {...pageProps}
-          onOpenIdea={(id) =>
-            switchTab("next", () => {
-              delete scrollMemory.current.next;
-              focusedNextIdea.current = id;
-            })
-          }
-        /> : null}
+      {state.currentTab === "search" ? <SearchPage {...pageProps} onOpenIdea={openIdea} /> : null}
       {state.currentTab === "settings" ? (
-        <SettingsPage
-          taskCount={visibleTasks(state.tasks).length}
-          projectCount={visibleProjects(state.projects).length}
-          pendingCount={state.pendingCount}
-          online={state.online}
-          syncStatus={state.syncStatus}
-          lastSync={state.lastSync}
-          lastExport={state.lastExport}
-          syncError={state.error}
-          conflicts={state.conflicts}
-          session={state.session}
-          worklogOverview={summarizeWorklogOverview(visibleTasks(state.tasks))}
-          onImport={handleImport}
-          onExported={(timestamp) => commit({ type: "setLastExport", payload: timestamp })}
-          onSync={syncNow}
-          onForceResync={() => {
-            settleUndo();
-            void forceFullResync();
-          }}
-          onLogout={() => void handleLogout()}
-        />
+        <SettingsPage {...settingsProps} />
       ) : null}
       <UndoToast notice={undoNotice} hidden={typing} onUndo={takeBackUndo} onExpire={expireUndo} />
       {/* The same slot above the Dock; the undo bar has it first. */}
@@ -1251,20 +1308,7 @@ export function App() {
       <ConfirmHost />
       <BottomNav
         current={state.currentTab}
-        onChange={(tab) => {
-          if (tab === stateRef.current.currentTab) {
-            reselectTab(tab);
-            return;
-          }
-          switchTab(tab, () => {
-            focusedNextIdea.current = null;
-            if (tab === "today" && stateRef.current.selectedDate !== null) {
-              // Today opens on today; the spot left on another day isn't there.
-              delete scrollMemory.current.today;
-              commit({ type: "setSelectedDate", payload: null });
-            }
-          });
-        }}
+        onChange={(tab) => navigate(tab)}
       />
     </div>
   );

@@ -1,0 +1,506 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isCalendarTask, taskRecordDate } from "../lib/calendarStats";
+import { formatDayLabel, weekdayShort } from "../lib/dates";
+import { getTaskProgress } from "../lib/progress";
+import { useToday } from "../lib/useToday";
+import type { NextIdea, Task } from "../lib/types";
+import type { TaskPageProps } from "../pages/pageProps";
+import type { SyncStatus, TabId } from "../state/appStore";
+import { FolioContext, type FolioShared } from "./context";
+import { prefersReducedMotion, useLayer, useWide } from "./controls";
+import { FolioNav } from "./FolioNav";
+import { FolioToast } from "./FolioToast";
+import { Icon } from "./Icon";
+import { buildMarkMap } from "./progressParts";
+import { useFolioStrings } from "./strings";
+import { FolioToday } from "./TodayPage";
+import { FolioProjects } from "./ProjectsPage";
+import { FolioCalendar } from "./CalendarPage";
+import { FolioIdeas, type HeldIdeaDelete } from "./IdeasPage";
+import { FolioSearch } from "./SearchPage";
+import { FolioSettings, type FolioSettingsProps } from "./SettingsPage";
+
+export interface UndoNoticeLike {
+  id: number;
+  message: string;
+}
+
+export interface FolioAppProps {
+  tab: TabId;
+  /**
+   * A nav pick (the same rules as the classic Dock: a reselect goes to the
+   * page's start). `leftAt` is where the old page was scrolled when the
+   * window itself can't say (the phone page is pinned while the drawer is out).
+   */
+  onNav: (tab: TabId, leftAt?: number) => void;
+  /** Where a tab was left, so the drawer can bring the page back there. */
+  rememberedScroll: (tab: TabId) => number;
+  pageProps: TaskPageProps;
+  selectedDate: string | null;
+  onDateChange: (date: string) => void;
+  onOpenDay: (date: string) => void;
+  projectTaskCounts: Map<string, number>;
+  initialIdeaId: string | null;
+  onOpenIdea: (id: string) => void;
+  settings: FolioSettingsProps;
+  undoNotice: UndoNoticeLike | null;
+  typing: boolean;
+  onUndo: () => void;
+  onExpireUndo: (id: number) => void;
+  offerUndo: (message: string, undo: () => void, settle?: () => void) => void;
+  purgeTask: (task: Task) => void;
+  status: { online: boolean; pendingCount: number; syncStatus: SyncStatus; error: string | null; conflicts: number };
+  onSync: () => void;
+}
+
+/* ---------- the status line: only when something needs a look ---------- */
+
+type StatusKind = "error" | "conflict" | "offline" | "pending" | null;
+
+/** A state has to hold a moment before it shows, so a routine sync never flickers. */
+function useSettled<T>(value: T, delay: number, immediate: (value: T) => boolean): T {
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    if (Object.is(value, shown)) return;
+    if (immediate(value)) {
+      setShown(value);
+      return;
+    }
+    const timer = window.setTimeout(() => setShown(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, shown, delay, immediate]);
+  return shown;
+}
+
+const showAtOnce = (kind: StatusKind) => kind === null || kind === "error" || kind === "conflict";
+
+function StatusLine({
+  status,
+  onSync,
+  onOpenSettings
+}: {
+  status: FolioAppProps["status"];
+  onSync: () => void;
+  onOpenSettings: () => void;
+}) {
+  const { f } = useFolioStrings();
+  const offline = !status.online || status.syncStatus === "offline";
+  const raw: StatusKind = status.error || status.syncStatus === "error"
+    ? "error"
+    : status.conflicts > 0
+      ? "conflict"
+      : offline
+        ? "offline"
+        : status.pendingCount > 0
+          ? "pending"
+          : null;
+  const kind = useSettled(raw, raw === "offline" ? 700 : 1600, showAtOnce);
+  if (!kind) return null;
+  const syncing = status.syncStatus === "syncing" || status.syncStatus === "loading";
+  const text =
+    kind === "error"
+      ? f.status.error
+      : kind === "conflict"
+        ? f.status.conflict(status.conflicts)
+        : kind === "offline"
+          ? f.status.offline(status.pendingCount)
+          : syncing
+            ? f.status.syncing
+            : f.status.pending(status.pendingCount);
+  const accent = kind !== "pending";
+  const action = kind === "error" || kind === "conflict" ? onOpenSettings : kind === "pending" ? onSync : undefined;
+  const body = (
+    <>
+      {kind === "pending" && syncing ? (
+        <Icon name="sync" size={13} stroke={2} className="f-spin" />
+      ) : (
+        <span className={`f-status__dot${kind === "offline" ? " is-ring" : ""}`} />
+      )}
+      <span>{text}</span>
+    </>
+  );
+  return action ? (
+    <button type="button" className={`f-btn f-status f-fadein${accent ? " is-accent" : ""}`} role="status" onClick={action}>
+      {body}
+    </button>
+  ) : (
+    <span className={`f-status f-fadein${accent ? " is-accent" : ""}`} role="status">
+      {body}
+    </span>
+  );
+}
+
+/* ---------- the logo ---------- */
+
+function Logo({ size }: { size: number }) {
+  return (
+    <span className="f-logo" style={{ width: size, height: size }} aria-hidden="true">
+      <svg viewBox="0 0 24 24" width={Math.round(size * 0.55)} height={Math.round(size * 0.55)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6.5 8.5h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM8 5.5h9.5a2 2 0 0 1 2 2V16M7.8 13h5.4" />
+      </svg>
+    </span>
+  );
+}
+
+/* ---------- the phone drawer: the page lifts aside, the nav is beneath ---------- */
+
+const OPEN_MS = 560;
+const CLOSE_MS = 460;
+const LIFT = 90;
+const SLIVER = 72;
+
+function useDrawer() {
+  const [open, setOpen] = useState(false);
+  // The page is pinned (position: fixed) while it is lifted aside or on its
+  // way back, holding the spot it was scrolled to.
+  const [pinned, setPinned] = useState(false);
+  const savedY = useRef(0);
+  const restoreY = useRef<number | null>(null);
+  const closeTimer = useRef(0);
+
+  const show = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+    if (!pinned) savedY.current = window.scrollY;
+    setPinned(true);
+    setOpen(true);
+  }, [pinned]);
+
+  const hide = useCallback((options: { toY?: number } = {}) => {
+    if (options.toY !== undefined) savedY.current = options.toY;
+    setOpen(false);
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(
+      () => {
+        restoreY.current = savedY.current;
+        setPinned(false);
+      },
+      prefersReducedMotion() ? 200 : CLOSE_MS + 20
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (pinned || restoreY.current === null) return;
+    window.scrollTo({ top: restoreY.current, behavior: "instant" });
+    restoreY.current = null;
+  }, [pinned]);
+
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+  return { open, pinned, savedY, show, hide };
+}
+
+/* ---------- the shell ---------- */
+
+export function FolioApp(props: FolioAppProps) {
+  const { f, lang } = useFolioStrings();
+  const wide = useWide();
+  const today = useToday();
+  const { tab, onNav, pageProps, status, onSync } = props;
+  const navRoot = useRef<HTMLDivElement | null>(null);
+
+  // Ideas leave the board at once on delete; the delete itself lands when
+  // its undo lapses (the same hold-back as tasks).
+  const [hiddenIdeas, setHiddenIdeas] = useState<ReadonlySet<string>>(() => new Set());
+  const nextIdeas = useMemo(
+    () => (hiddenIdeas.size ? pageProps.nextIdeas.filter((idea) => !hiddenIdeas.has(idea.id)) : pageProps.nextIdeas),
+    [pageProps.nextIdeas, hiddenIdeas]
+  );
+  const ideasRef = useRef(pageProps.nextIdeas);
+  ideasRef.current = pageProps.nextIdeas;
+  const { offerUndo } = props;
+  // Taking back a copy or a promote deletes the new task as it is now (it may
+  // have been edited since), not as it was made.
+  const tasksRef = useRef(pageProps.tasks);
+  tasksRef.current = pageProps.tasks;
+  const rawPurge = props.purgeTask;
+  const purgeTask = useCallback(
+    (task: Task) => {
+      const live = tasksRef.current.find((candidate) => candidate.id === task.id);
+      if (live) rawPurge(live);
+    },
+    [rawPurge]
+  );
+  const deleteIdeaHeld = useCallback(
+    (idea: NextIdea, message: string, alsoUndo?: () => void) => {
+      const hide = (on: boolean) =>
+        setHiddenIdeas((current) => {
+          const next = new Set(current);
+          if (on) next.add(idea.id);
+          else next.delete(idea.id);
+          return next;
+        });
+      hide(true);
+      offerUndo(
+        message,
+        () => {
+          hide(false);
+          alsoUndo?.();
+        },
+        () => {
+          const live = ideasRef.current.find((candidate) => candidate.id === idea.id);
+          if (live && !live.deleted_at) pageProps.onDeleteNextIdea(live);
+          hide(false);
+        }
+      );
+    },
+    [offerUndo, pageProps]
+  );
+
+  const marks = useMemo(() => buildMarkMap(pageProps.projects, pageProps.archivedProjects), [pageProps.projects, pageProps.archivedProjects]);
+  const shared: FolioShared = useMemo(
+    () => ({
+      wide,
+      marks,
+      offerUndo,
+      purgeTask,
+      navEl: (id: TabId) =>
+        navRoot.current?.querySelectorAll<HTMLElement>(".f-nav__item")[["today", "projects", "calendar", "next", "search", "settings"].indexOf(id)] ?? null
+    }),
+    [wide, marks, offerUndo, purgeTask]
+  );
+
+  const counts = useMemo(() => {
+    let todayOpen = 0;
+    for (const task of pageProps.tasks) {
+      if (isCalendarTask(task) && taskRecordDate(task) === today && getTaskProgress(task) < 100) todayOpen += 1;
+    }
+    return { today: todayOpen, projects: pageProps.projects.length, next: nextIdeas.length } as Partial<Record<TabId, number>>;
+  }, [pageProps.tasks, pageProps.projects.length, nextIdeas.length, today]);
+
+  const drawer = useDrawer();
+  useLayer(!wide && drawer.open);
+  const drawerOpen = !wide && drawer.open;
+
+  // Wide again (a rotated tablet, a resized window): the drawer has no place.
+  useEffect(() => {
+    if (wide && drawer.pinned) drawer.hide();
+  }, [wide, drawer]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      drawer.hide();
+      document.querySelector<HTMLElement>(".f-topbar__menu")?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawerOpen, drawer]);
+
+  const pickTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(pickTimer.current), []);
+  function pickFromDrawer(id: TabId) {
+    window.clearTimeout(pickTimer.current);
+    if (id === tab) {
+      drawer.hide();
+      return;
+    }
+    // The pill lands first; the page comes back with the new tab a beat later.
+    pickTimer.current = window.setTimeout(
+      () => {
+        // The swap runs first (it may forget the new tab's spot), then the
+        // page comes back where that tab was left.
+        onNav(id, drawer.savedY.current);
+        drawer.hide({ toY: props.rememberedScroll(id) });
+      },
+      prefersReducedMotion() ? 0 : 340
+    );
+  }
+
+  const settingsTab = () => onNav("settings");
+  const page = renderPage(props, nextIdeas, deleteIdeaHeld);
+
+  if (wide) {
+    return (
+      <FolioContext.Provider value={shared}>
+        <div className="f-app f-app--wide">
+          <aside className="f-side" ref={navRoot}>
+            <div className="f-side__brand">
+              <Logo size={34} />
+              <span className="f-side__name">{f.appName}</span>
+            </div>
+            <FolioNav current={tab} onPick={onNav} counts={counts} variant="side" />
+            <span className="f-flex" />
+            <StatusLine status={status} onSync={onSync} onOpenSettings={settingsTab} />
+          </aside>
+          <div className="f-content">{page}</div>
+          <FolioToast notice={props.undoNotice} hidden={props.typing} onUndo={props.onUndo} onExpire={props.onExpireUndo} />
+        </div>
+      </FolioContext.Provider>
+    );
+  }
+
+  return (
+    <FolioContext.Provider value={shared}>
+      <PhoneShell
+        drawer={drawer}
+        open={drawerOpen}
+        tab={tab}
+        counts={counts}
+        onPick={pickFromDrawer}
+        navRoot={navRoot}
+        dateLine={`${formatDayLabel(today, lang)} ${weekdayShort(today, lang)}`}
+        topRight={<StatusLine status={status} onSync={onSync} onOpenSettings={settingsTab} />}
+      >
+        {page}
+      </PhoneShell>
+      <FolioToast notice={props.undoNotice} hidden={props.typing || drawerOpen} onUndo={props.onUndo} onExpire={props.onExpireUndo} />
+    </FolioContext.Provider>
+  );
+}
+
+function renderPage(props: FolioAppProps, nextIdeas: NextIdea[], deleteIdeaHeld: HeldIdeaDelete): ReactNode {
+  const pageProps = { ...props.pageProps, nextIdeas };
+  switch (props.tab) {
+    case "today":
+      return <FolioToday {...pageProps} selectedDate={props.selectedDate} onDateChange={props.onDateChange} />;
+    case "projects":
+      return <FolioProjects {...pageProps} projectTaskCounts={props.projectTaskCounts} />;
+    case "calendar":
+      return <FolioCalendar {...pageProps} initialDate={props.selectedDate} onOpenDay={props.onOpenDay} />;
+    case "next":
+      return <FolioIdeas {...pageProps} initialIdeaId={props.initialIdeaId} onDeleteIdeaHeld={deleteIdeaHeld} />;
+    case "search":
+      return <FolioSearch {...pageProps} onOpenDay={props.onOpenDay} onOpenIdea={props.onOpenIdea} />;
+    case "settings":
+      return <FolioSettings {...props.settings} />;
+    default:
+      return null;
+  }
+}
+
+function PhoneShell({
+  drawer,
+  open,
+  tab,
+  counts,
+  onPick,
+  navRoot,
+  dateLine,
+  topRight,
+  children
+}: {
+  drawer: ReturnType<typeof useDrawer>;
+  open: boolean;
+  tab: TabId;
+  counts: Partial<Record<TabId, number>>;
+  onPick: (tab: TabId) => void;
+  navRoot: React.MutableRefObject<HTMLDivElement | null>;
+  dateLine: string;
+  topRight: ReactNode;
+  children: ReactNode;
+}) {
+  const { f } = useFolioStrings();
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const [vw, setVw] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setVw(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // The bar stays at the top (it holds the only way to the other pages);
+  // a hairline shows once the page has scrolled under it.
+  const [scrolled, setScrolled] = useState(() => window.scrollY > 4);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  const pinnedY = drawer.pinned ? drawer.savedY.current : 0;
+
+  // The page underneath can't be reached while it is lifted aside.
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+    if (open) el.setAttribute("inert", "");
+    else el.removeAttribute("inert");
+  }, [open]);
+
+  // Swipe the lifted page (or the drawer) back to the left to close.
+  const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
+  const onPointerDown = (event: React.PointerEvent) => {
+    if (!open || event.pointerType === "mouse") return;
+    swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  };
+  const onPointerUp = (event: React.PointerEvent) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s || s.id !== event.pointerId) return;
+    const dx = event.clientX - s.x;
+    const dy = event.clientY - s.y;
+    if (dx < -40 && Math.abs(dx) > Math.abs(dy) * 1.4) drawer.hide();
+  };
+
+  const reduced = prefersReducedMotion();
+  const s = 1200 / (1200 - LIFT);
+  const X = vw / 2 + (vw / 2 - SLIVER) / s;
+  const dur = open ? OPEN_MS : CLOSE_MS;
+  const ease = "cubic-bezier(.32,.72,0,1)";
+  const stageStyle: React.CSSProperties = reduced
+    ? { opacity: open ? 0 : 1, transition: `opacity ${dur / 2}ms ease` }
+    : {
+        // Closed and settled: no transform at all, so fixed and sticky
+        // descendants position against the viewport again.
+        transform: open ? `translate3d(${X.toFixed(1)}px,0,${LIFT}px)` : drawer.pinned ? "translate3d(0,0,0)" : undefined,
+        borderRadius: open ? 8 : 0,
+        boxShadow: open ? "0 0 0 1px var(--f-line2)" : "0 0 0 0 transparent",
+        transition: `transform ${dur}ms ${ease}, border-radius ${dur}ms ${ease}, box-shadow ${dur}ms ease`
+      };
+
+  return (
+    <div className={`f-app f-app--phone${drawer.pinned ? " is-pinned" : ""}`} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (swipe.current = null)}>
+      <aside
+        className={`f-drawer${open ? " is-open" : ""}`}
+        aria-label={f.appName}
+        aria-hidden={open ? undefined : true}
+        ref={navRoot}
+        style={{
+          transform: reduced ? "none" : open ? "translateX(0) scale(1)" : "translateX(-28px) scale(.96)",
+          visibility: drawer.pinned ? "visible" : "hidden",
+          transition: `transform ${dur}ms ${ease}`
+        }}
+        data-f-layer=""
+      >
+        <div className="f-drawer__head" style={{ opacity: open ? 1 : 0, transform: open ? "none" : "translateX(-16px)", transitionDelay: open ? "60ms" : "0ms" }}>
+          <Logo size={42} />
+          <span className="f-drawer__title">
+            <span className="f-side__name">{f.appName}</span>
+            <span className="f-muted f-small">{dateLine}</span>
+          </span>
+        </div>
+        <FolioNav current={tab} onPick={onPick} counts={counts} variant="drawer" enter={open} />
+      </aside>
+
+      <div className="f-stageWrap">
+        <div ref={stageRef} className="f-stage" style={stageStyle}>
+          <div ref={innerRef} className="f-stage__inner" style={drawer.pinned ? { transform: `translateY(${-drawer.savedY.current}px)` } : undefined}>
+            <div
+              className={`f-topbar${scrolled || pinnedY > 4 ? " is-scrolled" : ""}`}
+              // Pinned, the page is shifted up by where it was scrolled; the
+              // bar holds the spot it was stuck at.
+              style={pinnedY ? { transform: `translateY(${pinnedY}px)` } : undefined}
+            >
+              <button
+                type="button"
+                className="f-btn f-topbar__menu f-press"
+                aria-label={f.openSidebar}
+                aria-expanded={open}
+                onClick={() => (open ? drawer.hide() : drawer.show())}
+              >
+                <span />
+                <span />
+              </button>
+              <span className="f-flex" />
+              {topRight}
+            </div>
+            {children}
+          </div>
+          <span className="f-stage__dim" aria-hidden="true" style={{ opacity: open ? 0.42 : 0, transition: `opacity ${dur}ms ${ease}` }} />
+          {open ? <button type="button" className="f-btn f-stage__scrim" aria-label={f.closeSidebar} data-f-layer="" onClick={() => drawer.hide()} /> : null}
+        </div>
+      </div>
+    </div>
+  );
+}

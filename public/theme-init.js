@@ -36,10 +36,10 @@
         metas[i].setAttribute("content", COLORS[bg][scheme]);
       }
     }
-    // Folio skin (the default unless "classic" is pinned): derive its
-    // palette tokens before first paint. Keep in step with
-    // src/folio/tokens.ts and src/lib/skin.ts.
-    if (localStorage.getItem("pm:skin") !== "classic") {
+    // Folio, the only skin since Classic retired (a stored "classic" is
+    // ignored): derive its palette tokens before first paint. Keep in step
+    // with src/folio/tokens.ts and src/lib/skin.ts.
+    {
       var PAL = {
         green: ["#14362B", "#F4EFE6", "#A44228"],
         morocco: ["#0F4C5C", "#F2E2CE", "#C84B31"],
@@ -78,6 +78,9 @@
       var fm = document.querySelectorAll('meta[name="theme-color"]');
       for (var j = 0; j < fm.length; j += 1) fm[j].setAttribute("content", k.bg);
     }
+    // Motion: "reduce" or "full" pinned in Settings, else the device's setting.
+    var motion = localStorage.getItem("pm:motion");
+    if (motion === "reduce" || motion === "full") document.documentElement.setAttribute("data-motion", motion);
     if (localStorage.getItem("pm:lang") === "zh") {
       document.documentElement.lang = "zh-CN";
     }

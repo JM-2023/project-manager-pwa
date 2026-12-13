@@ -1,4 +1,4 @@
-import { pageHue } from "./hue";
+import { hue, OUTPUT, pageHue } from "./hue";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type TextareaHTMLAttributes } from "react";
 import { formatDayLabel } from "../lib/dates";
 import { useSpringDisclosure } from "../lib/disclosure";
@@ -16,6 +16,13 @@ export interface RowContext {
   marks: Map<string, MarkKind>;
   wide: boolean;
   showDate: boolean;
+  /** The list is grouped by importance (or by project): the group's heading
+   *  names it, so the row's meta leaves it out. */
+  hideImp?: boolean;
+  hideProject?: boolean;
+  /** A mouse over the row (null when it leaves): the page lifts the row's
+   *  stretch of its ruler. */
+  onPointRow?: (id: string | null) => void;
   onUpdate: UpdateTask;
   onDelete: (task: Task) => void;
   onMove: (task: Task, offset: number) => void;
@@ -278,17 +285,18 @@ function TaskRowImpl({
   const strikeDelay = done ? dd + 260 : 0;
   const output = drafts.output;
   const blocker = drafts.blocker;
-  const next = drafts.next;
   const stamp = done ? doneTime(task) : "";
   const dayLabel = formatDayLabel(taskDay(task), lang);
 
   const meta = (
     <span className="f-row__meta">
-      <ImpLabel imp={imp} token={impToken} />
-      <span className="f-row__proj">
-        <Mark kind={project.mark} />
-        <span className="f-ellipsis">{project.name}</span>
-      </span>
+      {ctx.hideImp ? null : <ImpLabel imp={imp} token={impToken} />}
+      {ctx.hideProject ? null : (
+        <span className="f-row__proj">
+          <Mark kind={project.mark} />
+          <span className="f-ellipsis">{project.name}</span>
+        </span>
+      )}
       {ctx.showDate ? <span>{dayLabel}</span> : null}
       {!expanded && task.notes ? (
         <span className="f-row__note" title={task.notes}>
@@ -333,7 +341,9 @@ function TaskRowImpl({
     </span>
   );
 
-  const snippet = blocker ? { text: blocker, accent: true } : output ? { text: output, accent: false } : null;
+  // What came of the day and what is in the way, under the title: they fold
+  // away as the fields that hold them open.
+  const hasSnippet = Boolean(output.trim() || blocker.trim());
 
   return (
     <div
@@ -343,6 +353,8 @@ function TaskRowImpl({
       role="group"
       aria-label={f.row.rowAria(task.title || f.untitled, pct)}
       onKeyDown={onKey}
+      onPointerEnter={ctx.onPointRow ? (event) => event.pointerType === "mouse" && ctx.onPointRow?.(task.id) : undefined}
+      onPointerLeave={ctx.onPointRow ? (event) => event.pointerType === "mouse" && ctx.onPointRow?.(null) : undefined}
       data-task-id={task.id}
       style={{ animation: flashToken ? `f-flash${flashToken % 2 ? "A" : "B"} 1400ms ease-out 200ms` : undefined }}
     >
@@ -385,27 +397,29 @@ function TaskRowImpl({
               {meta}
             </button>
           )}
-          {/* In a narrow list the closed row previews its blocker or output
-              under the meta; it folds away as the fields it summarises open. */}
-          {snippet ? (
-            <div ref={snipRef} className="f-row__snip" aria-hidden="true" onClick={expanded ? undefined : () => onToggleExpand(task)}>
-              <span className="f-row__snippet" style={{ color: snippet.accent ? "var(--f-accent)" : "var(--f-muted)" }}>
-                {snippet.accent ? <span className="f-dot" /> : null}
-                <span className="f-ellipsis">{snippet.text}</span>
+          {hasSnippet ? (
+            <div ref={snipRef} className="f-row__snip" onClick={expanded ? undefined : () => onToggleExpand(task)}>
+              <span className="f-row__snippet">
+                {output.trim() ? (
+                  <span className="f-row__sn">
+                    <span className="f-dot" style={{ background: hue(OUTPUT, "var(--f-muted)") }} />
+                    <span className="f-ellipsis">
+                      {f.row.outShort} · {output}
+                    </span>
+                  </span>
+                ) : null}
+                {blocker.trim() ? (
+                  <span className="f-row__sn" style={{ color: "var(--f-accent)" }}>
+                    <span className="f-dot" />
+                    <span className="f-ellipsis">
+                      {f.row.blockShort} · {blocker}
+                    </span>
+                  </span>
+                ) : null}
               </span>
             </div>
           ) : null}
         </div>
-
-        <span className="f-row__col" style={{ color: done ? "var(--f-muted)" : "var(--f-text)" }}>
-          {output}
-        </span>
-        <span className="f-row__col" style={{ color: "var(--f-accent)" }}>
-          {blocker}
-        </span>
-        <span className="f-row__col" style={{ color: "var(--f-muted)" }}>
-          {next}
-        </span>
 
         <div className="f-row__progress">
           <Cells pct={pct} change={change} onPick={setProgress} onPreview={(v) => ctx.onPreview?.(task, v)} />

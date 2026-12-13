@@ -107,7 +107,8 @@ export function Ruler({
     const filled = k <= pos + 1e-6 && pos > 0;
     let c = "var(--f-tickOff)";
     let op = 1;
-    if (k === headK) c = pos > 0 ? "var(--f-accentOnInk)" : "var(--f-inkMuted)";
+    // The needle, in the colourful palette the soft vermilion that sits on ink.
+    if (k === headK) c = pos > 0 ? hue("vermilion", "var(--f-accentOnInk)", true) : "var(--f-inkMuted)";
     else if (filled) {
       const ow = k === 0 ? 0 : ownerOf(contrib, k);
       c = hue(contrib[ow]?.hue ?? PROGRESS, "var(--f-onInk)", true);

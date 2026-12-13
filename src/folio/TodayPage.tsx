@@ -1,23 +1,25 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { bucketTasksByDay, isCalendarTask, taskRecordDate } from "../lib/calendarStats";
 import { addDays, formatDayLabel, weekdayLong, weekdayLongNames, weekdayShort } from "../lib/dates";
-import { getTaskImportance, getTaskProgress, importancePriority, importanceWeight, summarizeProgress, type TaskProgress } from "../lib/progress";
+import { getTaskImportance, getTaskProgress, importancePriority, importanceWeight, summarizeProgress, type TaskImportance, type TaskProgress } from "../lib/progress";
+import { settleRegion } from "../lib/pageTransition";
 import { useI18n } from "../lib/i18n";
 import { useToday } from "../lib/useToday";
 import type { Task } from "../lib/types";
 import type { TaskPageProps } from "../pages/pageProps";
 import { useFolio } from "./context";
+import { Seg } from "./controls";
 import { Icon } from "./Icon";
 import { flyCard } from "./motion";
 import { Odometer } from "./Odometer";
 import { Stable } from "./Stable";
-import { hue, OUTPUT, PROGRESS } from "./hue";
-import { markHue } from "./progressParts";
-import { Ruler, ownerOf, type Contribution } from "./Ruler";
+import { hue, IMPORTANCE, OUTPUT, PROGRESS, type Hue } from "./hue";
+import { ImpBars, Mark, markHue } from "./progressParts";
+import { Ruler, TickStrip, ownerOf, type Contribution } from "./Ruler";
 import { useFolioStrings } from "./strings";
 import { TaskList, useRowController } from "./TaskList";
 import { copyInput, progressChanges, shiftedDay } from "./taskOps";
-import type { RowContext } from "./TaskRow";
+import { useProjectLookup, type RowContext } from "./TaskRow";
 
 export function isoWeek(date: string): number {
   const [y, m, d] = date.split("-").map(Number);
@@ -29,6 +31,116 @@ export function isoWeek(date: string): number {
 }
 
 const pts = (x: number) => String(Math.round(x * 10) / 10);
+
+/* ---------- grouping: by importance or by project ---------- */
+
+type GroupBy = "imp" | "project";
+const GROUP_KEY = "folio.today.groupBy";
+
+function readGroupBy(): GroupBy {
+  try {
+    return localStorage.getItem(GROUP_KEY) === "project" ? "project" : "imp";
+  } catch {
+    return "imp";
+  }
+}
+
+const MULT: Record<TaskImportance, string> = { 1: "×3", 2: "×2", 3: "×1", 4: "×½" };
+
+interface DayGroup {
+  key: string;
+  label: string;
+  sub: string;
+  mark: ReactNode;
+  tint: Hue;
+  share: number;
+  tasks: Task[];
+}
+
+const GROUP_LEAVE_MS = 400;
+
+/**
+ * The day's groups, each a heading over its own list. A group that empties
+ * (its last row moved, deleted, or regrouped) folds away with that row
+ * instead of vanishing under it; a group that appears unfolds. Keyed by the
+ * day and the grouping, so a swap starts it afresh.
+ */
+function TaskGroups({ groups, order, children }: { groups: DayGroup[]; order: string[]; children: (group: DayGroup) => ReactNode }) {
+  const last = useRef(new Map<string, DayGroup>());
+  const goneAt = useRef(new Map<string, number>());
+  const seen = useRef(new Set(groups.map((group) => group.key)));
+  const [, tick] = useReducer((x: number) => x + 1, 0);
+  const live = new Map(groups.map((group) => [group.key, group]));
+  const now = performance.now();
+  for (const key of last.current.keys()) {
+    if (live.has(key)) goneAt.current.delete(key);
+    else if (!goneAt.current.has(key)) goneAt.current.set(key, now);
+  }
+  for (const group of groups) last.current.set(group.key, group);
+
+  useEffect(() => {
+    if (goneAt.current.size === 0) return;
+    const timer = window.setTimeout(() => {
+      const cutoff = performance.now() - GROUP_LEAVE_MS + 20;
+      let changed = false;
+      for (const [key, at] of goneAt.current) {
+        if (at > cutoff) continue;
+        goneAt.current.delete(key);
+        last.current.delete(key);
+        seen.current.delete(key);
+        changed = true;
+      }
+      if (changed) tick();
+    }, GROUP_LEAVE_MS);
+    return () => window.clearTimeout(timer);
+  });
+
+  const [opening, setOpening] = useState<Set<string>>(() => new Set());
+  useLayoutEffect(() => {
+    const fresh = groups.filter((group) => !seen.current.has(group.key)).map((group) => group.key);
+    groups.forEach((group) => seen.current.add(group.key));
+    if (fresh.length === 0) return;
+    setOpening((current) => new Set([...current, ...fresh]));
+    let done = false;
+    const release = () => {
+      if (done) return;
+      done = true;
+      setOpening((current) => {
+        const next = new Set(current);
+        fresh.forEach((key) => next.delete(key));
+        return next;
+      });
+    };
+    requestAnimationFrame(() => requestAnimationFrame(release));
+    window.setTimeout(release, 120);
+  }, [groups]);
+
+  const keys = order.filter((key) => last.current.has(key)).concat([...last.current.keys()].filter((key) => !order.includes(key)));
+  return (
+    <>
+      {keys.map((key) => {
+        const gone = !live.has(key);
+        const group = live.get(key) ?? { ...last.current.get(key)!, tasks: [] };
+        const shut = gone || opening.has(key);
+        return (
+          <div
+            key={key}
+            className="f-slot"
+            style={{
+              gridTemplateRows: shut ? "0fr" : "1fr",
+              opacity: shut ? 0 : 1,
+              pointerEvents: gone ? "none" : undefined
+            }}
+          >
+            <div className="f-slot__in" style={{ overflow: shut ? "hidden" : "visible" }}>
+              {children(group)}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 export function FolioToday(props: TaskPageProps & { selectedDate: string | null; onDateChange: (date: string) => void }) {
   const { f, lang } = useFolioStrings();
@@ -57,12 +169,26 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
   const unfinished = dayTasks.filter((task) => getTaskProgress(task) < 100);
 
   const controller = useRowController(useMemo(() => dayTasks.map((task) => task.id), [dayTasks]));
+  const lookup = useProjectLookup(projects, marks);
+  const [groupBy, setGroupBy] = useState<GroupBy>(readGroupBy);
+  function pickGroupBy(next: GroupBy) {
+    if (next === groupBy) return;
+    setGroupBy(next);
+    try {
+      if (next === "imp") localStorage.removeItem(GROUP_KEY);
+      else localStorage.setItem(GROUP_KEY, next);
+    } catch {
+      /* private mode */
+    }
+  }
   const leaveDir = useRef(new Map<string, number>()).current;
   const prevRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const [autoFocusId, setAutoFocusId] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ id: string; v: TaskProgress } | null>(null);
   const [rh, setRh] = useState<number | null>(null);
+  // The row under the mouse, whose stretch of the ruler lifts.
+  const [pointed, setPointed] = useState<string | null>(null);
 
   /* ---------- actions ---------- */
 
@@ -105,9 +231,72 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
   }, []);
 
   const ctx: RowContext = useMemo(
-    () => ({ projects, marks, wide, showDate: false, onUpdate: onUpdateTask, onDelete: deleteTask, onMove: moveTask, onCopy: copyTask, onPreview }),
-    [projects, marks, wide, onUpdateTask, deleteTask, moveTask, copyTask, onPreview]
+    () => ({
+      projects,
+      marks,
+      wide,
+      showDate: false,
+      hideImp: groupBy === "imp",
+      hideProject: groupBy === "project",
+      onPointRow: setPointed,
+      onUpdate: onUpdateTask,
+      onDelete: deleteTask,
+      onMove: moveTask,
+      onCopy: copyTask,
+      onPreview
+    }),
+    [projects, marks, wide, groupBy, onUpdateTask, deleteTask, moveTask, copyTask, onPreview, setPointed]
   );
+
+  /* ---------- the groups ---------- */
+
+  const projectIds = useMemo(() => new Set(projects.map((project) => project.id)), [projects]);
+  const keyOf = (task: Task) =>
+    groupBy === "imp" ? `i${getTaskImportance(task)}` : `p${task.project_id && projectIds.has(task.project_id) ? task.project_id : ""}`;
+  // The open row stays in the group it opened in until it shuts, so a new
+  // importance or project doesn't pull it out from under the pointer; it
+  // moves to its new group as it folds shut.
+  const frozen = useRef<{ id: string; key: string; by: GroupBy } | null>(null);
+  const openId = controller.expandedId;
+  if (!openId) frozen.current = null;
+  else if (!frozen.current || frozen.current.id !== openId || frozen.current.by !== groupBy) {
+    const open = dayTasks.find((task) => task.id === openId);
+    frozen.current = open ? { id: openId, key: keyOf(open), by: groupBy } : null;
+  }
+  const groupKey = (task: Task) => (frozen.current && frozen.current.id === task.id ? frozen.current.key : keyOf(task));
+  const groupOrder = groupBy === "imp" ? ["i1", "i2", "i3", "i4"] : [...projects.map((project) => `p${project.id}`), "p"];
+  const byKey = new Map<string, Task[]>();
+  for (const task of dayTasks) {
+    const key = groupKey(task);
+    const list = byKey.get(key);
+    if (list) list.push(task);
+    else byKey.set(key, [task]);
+  }
+  const totalWeight = sum.totalWeight || 1;
+  const groups: DayGroup[] = groupOrder
+    .filter((key) => byKey.has(key))
+    .map((key) => {
+      const list = byKey.get(key)!;
+      const weight = list.reduce((acc, task) => acc + importanceWeight(getTaskImportance(task)), 0);
+      const share = Math.round((weight / totalWeight) * 100);
+      if (groupBy === "imp") {
+        const imp = Number(key.slice(1)) as TaskImportance;
+        return { key, label: f.imp[imp], sub: `${MULT[imp]} · ${f.today.groupSub(list.length)}`, mark: <ImpBars imp={imp} />, tint: IMPORTANCE[imp], share, tasks: list };
+      }
+      const project = lookup(key.slice(1) || null);
+      return { key, label: project.name, sub: f.today.groupSub(list.length), mark: <Mark kind={project.mark} />, tint: markHue(project.mark) ?? "slate", share, tasks: list };
+    });
+  const ordered = groups.flatMap((group) => group.tasks);
+  controller.orderRef.current = ordered.map((task) => task.id);
+
+  // Another grouping is a swap in place: the groups land the way a page does.
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const settledBy = useRef(groupBy);
+  useLayoutEffect(() => {
+    if (settledBy.current === groupBy) return;
+    settledBy.current = groupBy;
+    settleRegion(bodyRef.current);
+  }, [groupBy]);
 
   function addTask() {
     const id = onCreateTask({
@@ -136,7 +325,8 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
 
   /* ---------- the band: who owns which filled points ---------- */
 
-  const live = dayTasks;
+  // The ruler's chunks run in the order the rows are shown.
+  const live = ordered;
   const tw = sum.totalWeight;
   const contrib: Contribution[] = [];
   let acc = 0;
@@ -172,7 +362,8 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
     previewValue = pv === value ? null : pv;
   }
   const selChunk = sel ? contrib.findIndex((c) => c.id === sel.id) : -1;
-  const liftChunk = hovChunk >= 0 ? hovChunk : rh == null ? selChunk : -1;
+  const pointChunk = pointed ? contrib.findIndex((c) => c.id === pointed) : -1;
+  const liftChunk = hovChunk >= 0 ? hovChunk : rh != null ? -1 : pointChunk >= 0 ? pointChunk : selChunk;
   const dayWord = f.today.dayHere(isToday);
   const titleOf = (task: Task) => task.title || f.untitled;
 
@@ -283,8 +474,6 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
     </button>
   );
 
-  const judgeBlocked = sum.judgement === "blocked";
-
   return (
     <main className="page-content f-page f-today">
       <header className="f-head f-today__head">
@@ -306,14 +495,9 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
         ) : null}
       </header>
 
-      <div className="f-today__top">
-        <section className="f-band" aria-label={f.today.weighted}>
+      <section className="f-band" aria-label={f.today.weighted}>
           <div className="f-band__top">
             <span className="f-band__label">{f.today.weighted}</span>
-            <span key={sum.judgement} className="f-band__judge f-fadein" style={{ color: judgeBlocked ? "var(--f-accentOnInk)" : "var(--f-onInk)" }}>
-              <span className="f-dot" />
-              {m.judgement[sum.judgement]}
-            </span>
           </div>
           <div className="f-band__mid">
             <div className="f-band__hero f-num" role="img" aria-label={m.progress.heroAria(value)}>
@@ -342,6 +526,44 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
                 </div>
               ))}
             </div>
+            {wide ? (
+              <div className="f-band__week" role="group" aria-label={f.today.last7}>
+                <span className="f-band__weekLabel">{f.today.last7}</span>
+                <div className="f-band__days">
+                  {week.map((w) => {
+                    const lit = Math.round((w.v ?? 0) / 10);
+                    return (
+                      <button
+                        key={w.date}
+                        type="button"
+                        className="f-btn f-band__day"
+                        aria-label={`${formatDayLabel(w.date, lang)} ${w.v ?? 0}%`}
+                        aria-current={w.on ? "date" : undefined}
+                        onClick={() => !w.on && onDateChange(w.date)}
+                      >
+                        <span className="f-band__dayv f-num" style={{ color: w.on ? "var(--f-onInk)" : undefined }}>
+                          {w.v ?? ""}
+                        </span>
+                        <span className="f-band__ticks" aria-hidden="true">
+                          {Array.from({ length: 10 }, (_, j) => (
+                            <span
+                              key={j}
+                              style={{
+                                background: j < lit ? (w.on ? hue(PROGRESS, "var(--f-onInk)", true) : "var(--f-cellFill)") : "var(--f-tickOff)",
+                                transitionDelay: w.on ? `${j * 18}ms` : "0ms"
+                              }}
+                            />
+                          ))}
+                        </span>
+                        <span className="f-band__dayl" style={w.on ? { color: "var(--f-onInk)", fontWeight: 600 } : undefined}>
+                          {w.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
           <Ruler
             value={value}
@@ -358,109 +580,63 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
           </span>
         </section>
 
-        {wide ? (
-          <section className="f-week" aria-label={f.today.last7}>
-            <div className="f-week__head">
-              <span className="f-h3">{f.today.last7}</span>
-              <span className="f-muted f-small">{f.today.last7Sub}</span>
-            </div>
-            <div className="f-week__plot">
-              <div className="f-week__area">
-                <span className="f-week__grid" style={{ top: 0 }} />
-                <span className="f-week__grid" style={{ top: "50%" }} />
-                <span className="f-week__base" />
-                <span className="f-week__max f-num">100</span>
-                <div className="f-week__bars">
-                  {week.map((w) => (
-                    <button
-                      key={w.date}
-                      type="button"
-                      className="f-btn f-week__col"
-                      aria-label={`${formatDayLabel(w.date, lang)} ${w.v ?? 0}%`}
-                      onClick={() => !w.on && onDateChange(w.date)}
-                    >
-                      <span className="f-week__bar" style={{ height: `${Math.max(2, w.v ?? 0)}%`, background: w.on ? hue(PROGRESS, "var(--f-ink)") : "var(--f-line2)" }} />
-                      <span
-                        className="f-week__val f-num"
-                        style={{ bottom: `calc(${Math.max(2, w.v ?? 0)}% + 6px)`, color: w.on ? "var(--f-text)" : "var(--f-muted)" }}
-                      >
-                        {w.v ?? ""}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="f-week__days">
-              {week.map((w) => (
-                <span key={w.date} style={{ color: w.on ? "var(--f-text)" : "var(--f-muted)", fontWeight: w.on ? 600 : 400 }}>
-                  {w.label}
-                </span>
-              ))}
-            </div>
-          </section>
-        ) : null}
-      </div>
-
       <section className="f-tasks" aria-label={f.today.tasks}>
-        {wide ? (
-          <div className="f-tasks__head" aria-hidden="true">
-            <span />
+        <div className="f-tasks__bar">
+          <div className="f-tasks__title">
+            <h2 className="f-h2">{f.today.tasks}</h2>
             <span className="f-tasks__count">
               <span className="f-num f-text">
                 <Odometer value={dayTasks.length} digits={1} />
               </span>
-              {lang === "zh" ? " 个任务 · 完成 " : dayTasks.length === 1 ? " Task · " : " Tasks · "}
+              {lang === "zh" ? " 项 · 完成 " : " Total · "}
               <span className="f-num f-text">
                 <Odometer value={doneCount} digits={1} />
               </span>
               {lang === "zh" ? "" : " Done"}
             </span>
-            <span className="f-col-h">{f.row.output}</span>
-            <span className="f-col-h">{f.row.blocker}</span>
-            <span className="f-col-h">{f.row.nextStep}</span>
-            <span>{f.row.progress}</span>
-            <span />
           </div>
-        ) : (
-          <div className="f-tasks__phonehead">
-            <div className="f-tasks__title">
-              <h2 className="f-h2">{f.today.tasks}</h2>
-              <span className="f-num f-muted">
-                {dayTasks.length} · {lang === "zh" ? "完成" : "Done"} {doneCount}
-              </span>
-            </div>
-            <div className="f-tasks__actions">
-              {rolloverButton}
-              {addButton}
-            </div>
+          {dayTasks.length ? (
+            <Seg
+              ariaLabel={f.today.groupBy}
+              value={groupBy}
+              onChange={pickGroupBy}
+              itemWidth={wide ? 84 : 0}
+              options={[
+                { id: "imp", label: f.today.byImportance },
+                { id: "project", label: f.today.byProject }
+              ]}
+            />
+          ) : null}
+        </div>
+        {wide ? null : (
+          <div className="f-tasks__actions">
+            {rolloverButton}
+            {addButton}
           </div>
         )}
-        <div key={viewDate} className="f-tasks__body" style={{ animation: swap ? `f-swap${swap % 2 ? "A" : "B"} 380ms cubic-bezier(.22,1,.36,1) both` : undefined, ["--sx" as string]: `${dir * 22}px` }}>
-          <TaskList tasks={dayTasks} ctx={ctx} controller={controller} hoverId={hoverId} autoFocusId={autoFocusId} leaveDir={leaveDir} />
+        <div
+          key={viewDate}
+          ref={bodyRef}
+          className="f-tasks__body"
+          style={{ animation: swap ? `f-swap${swap % 2 ? "A" : "B"} 380ms cubic-bezier(.22,1,.36,1) both` : undefined, ["--sx" as string]: `${dir * 22}px` }}
+        >
+          <TaskGroups key={groupBy} groups={groups} order={groupOrder}>
+            {(group) => (
+              <section className="f-tgroup" aria-label={group.label}>
+                <div className="f-tgroup__head">
+                  <span className="f-tgroup__mark">{group.mark}</span>
+                  <span className="f-tgroup__name f-ellipsis">{group.label}</span>
+                  <span className="f-tgroup__sub">{group.sub}</span>
+                  <span className="f-flex" />
+                  <TickStrip pct={group.share} n={20} tall={12} tint={group.tint} />
+                  <span className="f-tgroup__share f-num">{f.today.groupShare(group.share)}</span>
+                </div>
+                <TaskList tasks={group.tasks} ctx={ctx} controller={controller} hoverId={hoverId} autoFocusId={autoFocusId} leaveDir={leaveDir} />
+              </section>
+            )}
+          </TaskGroups>
         </div>
       </section>
-
-      {wide ? (
-        <div className="f-keys" aria-label="keyboard">
-          <span>{f.today.keysLead}</span>
-          <span>
-            <kbd>0</kbd> – <kbd>4</kbd> {f.today.keysProgress}
-          </span>
-          <span>
-            <kbd>{f.today.space}</kbd> {f.today.keysDone}
-          </span>
-          <span>
-            <kbd>{f.today.enter}</kbd> {f.today.keysExpand}
-          </span>
-          <span>
-            <kbd>⌘</kbd> <kbd>→</kbd> {f.today.keysMove}
-          </span>
-          <span>
-            <kbd>↑</kbd> <kbd>↓</kbd> {f.today.keysRows}
-          </span>
-        </div>
-      ) : null}
     </main>
   );
 }

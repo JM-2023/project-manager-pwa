@@ -4,6 +4,7 @@ import {
   getTaskImportance,
   getTaskProgress,
   importancePriority,
+  importanceWeight,
   isWorklogTask,
   summarizeProgress,
   worklogBlocker,
@@ -20,7 +21,7 @@ import { landIn } from "./motion";
 import { Odometer } from "./Odometer";
 import { hue, IMPORTANCE, OUTPUT, PROGRESS } from "./hue";
 import { Mark, markHue, type MarkKind } from "./progressParts";
-import { LightRuler, TickStrip } from "./Ruler";
+import { Ruler, TickStrip, ownerOf, type Contribution } from "./Ruler";
 import { useFolioStrings } from "./strings";
 import { boxOf, useSelectionGlide } from "./useSelectionGlide";
 import { GroupedTaskList, useRowController, type TaskGroup } from "./TaskList";
@@ -135,7 +136,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     ...projects.map((p) => ({ id: p.id, name: p.name, mark: marks.get(p.id) ?? ("ink" as MarkKind), s: sumOf(byProject.get(p.id) ?? []) })),
     { id: NO_PROJECT_FILTER, name: f.noProject, mark: "none" as MarkKind, s: sumOf(byProject.get(NO_PROJECT_FILTER) ?? []) }
   ];
-  const rowH = wide ? 64 : 56;
+  const rowH = wide ? 76 : 68;
   // A new pick lifts the highlight off the old row and settles it on the new one.
   const listRef = useRef<HTMLElement | null>(null);
   const glide = useSelectionGlide(sel || "all", () => boxOf(listRef.current?.querySelector<HTMLElement>('[aria-current="page"]')));
@@ -227,9 +228,24 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     },
     [onCreateTask, offerUndo, purgeTask, f, lang]
   );
+  // The row under the mouse, and the point of the ruler under it.
+  const [pointed, setPointed] = useState<string | null>(null);
+  const [rh, setRh] = useState<number | null>(null);
   const ctx: RowContext = useMemo(
-    () => ({ projects, marks, wide, showDate: false, onUpdate: onUpdateTask, onDelete: onDeleteTask, onMove: moveTask, onCopy: copyTask }),
-    [projects, marks, wide, onUpdateTask, onDeleteTask, moveTask, copyTask]
+    () => ({
+      projects,
+      marks,
+      wide,
+      showDate: false,
+      // Inside one project its name on every row says nothing.
+      hideProject: single,
+      onPointRow: setPointed,
+      onUpdate: onUpdateTask,
+      onDelete: onDeleteTask,
+      onMove: moveTask,
+      onCopy: copyTask
+    }),
+    [projects, marks, wide, single, onUpdateTask, onDeleteTask, moveTask, copyTask]
   );
 
   const today = todayDate();
@@ -282,6 +298,26 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
       : ""
     : f.projects.overviewMeta(projects.length, openTasks.length);
   const eyebrow = f.projects.eyebrow(projects.length, archivedProjects.length);
+
+  // Each task owns a stretch of the filled points, in the order the rows
+  // are shown, in its project's hue; the row under the mouse lifts its own.
+  const contrib: Contribution[] = [];
+  {
+    const tw = selTasks.reduce((acc, task) => acc + importanceWeight(getTaskImportance(task)), 0);
+    let at = 0;
+    for (const task of selTasks) {
+      const c = tw ? (importanceWeight(getTaskImportance(task)) * getTaskProgress(task)) / tw : 0;
+      if (c <= 0) continue;
+      const mark = task.project_id ? marks.get(task.project_id) : undefined;
+      contrib.push({ id: task.id, a: at, b: at + c, hue: mark ? markHue(mark) : null });
+      at += c;
+    }
+  }
+  const hovChunk = rh != null && rh >= 1 && rh <= sum.w && contrib.length ? ownerOf(contrib, rh) : -1;
+  const pointChunk = pointed ? contrib.findIndex((c) => c.id === pointed) : -1;
+  const openChunk = controller.expandedId ? contrib.findIndex((c) => c.id === controller.expandedId) : -1;
+  const liftChunk = hovChunk >= 0 ? hovChunk : rh != null ? -1 : pointChunk >= 0 ? pointChunk : openChunk;
+  const rulerHover = hovChunk >= 0 ? contrib[hovChunk].id : null;
   const mixTotal = sum.mix.reduce((a, b) => a + b, 0);
 
   return (
@@ -340,25 +376,25 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                 >
                   <Mark kind={row.mark} size={10} />
                   <span className="f-prow__text">
-                    <span className="f-prow__name" style={{ fontWeight: on ? 600 : 500 }}>
-                      {row.name}
+                    <span className="f-prow__line">
+                      <span className="f-prow__name" style={{ fontWeight: on ? 700 : 600 }}>
+                        {row.name}
+                      </span>
+                      <span className="f-prow__meta">
+                        <span>{f.projects.tasksN(row.s.n)}</span>
+                        {row.s.blk ? (
+                          <span className="f-accent">
+                            <span className="f-dot f-dot--sm" />
+                            {f.projects.blockedN(row.s.blk)}
+                          </span>
+                        ) : null}
+                      </span>
                     </span>
-                    <span className="f-prow__meta">
-                      <span>{f.projects.tasksN(row.s.n)}</span>
-                      {row.s.blk ? (
-                        <span className="f-accent">
-                          <span className="f-dot f-dot--sm" />
-                          {f.projects.blockedN(row.s.blk)}
-                        </span>
-                      ) : null}
-                    </span>
+                    <TickStrip pct={row.s.w} n={wide ? 40 : 30} tall={12} tint={markHue(row.mark) ?? PROGRESS} />
                   </span>
-                  <span className="f-prow__right">
-                    <span className="f-num f-prow__pct">
-                      <Odometer value={row.s.w} digits={1} />
-                      <span className="f-unit">%</span>
-                    </span>
-                    <TickStrip pct={row.s.w} n={10} tall={9} tint={markHue(row.mark) ?? PROGRESS} />
+                  <span className="f-num f-prow__pct">
+                    <Odometer value={row.s.w} digits={1} />
+                    <span className="f-unit">%</span>
                   </span>
                 </button>
               );
@@ -513,7 +549,16 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                 ))}
               </div>
             </div>
-            <LightRuler value={sum.w} ariaLabel={`${f.projects.weighted} ${sum.w}%`} tint={markHue(detailMark) ?? PROGRESS} />
+            <Ruler
+              value={sum.w}
+              contrib={contrib}
+              preview={null}
+              liftChunk={liftChunk}
+              focusChunk={hovChunk}
+              hover={rh}
+              onHover={setRh}
+              ariaLabel={`${f.projects.weighted} ${sum.w}%`}
+            />
             <div className="f-mix">
               <span>{f.projects.mix}</span>
               <div className="f-mix__bar">
@@ -600,7 +645,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                 </button>
               </div>
               <div className="f-ptasks__list">
-                <GroupedTaskList groups={groups} ctx={ctx} controller={controller} flash={flash} />
+                <GroupedTaskList groups={groups} ctx={ctx} controller={controller} flash={flash} hoverId={rulerHover} />
               </div>
             </section>
           )}

@@ -12,12 +12,15 @@ function isEditable(target: EventTarget | null): boolean {
   return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
 }
 
+const TICKS = 10;
+
 /**
- * Folio's undo bar: an ink slab with the message and one Undo. No countdown
- * line — it waits five seconds, holds while the pointer, a finger or the
- * focus is on it, and gives 2.5 s more after it is let go. A newer notice
+ * Folio's undo bar: an ink slab with the message, a strip of ticks that runs
+ * down as the time to undo does, and one Undo. It waits five seconds, holds
+ * while the pointer, a finger or the focus is on it, and gives 2.5 s more
+ * after it is let go (the strip fills back to match). A newer notice
  * replaces it (the bar springs in again). ⌘Z takes it back from anywhere
- * but a text field.
+ * but a text field. The one way the app confirms: do it, then offer the undo.
  */
 export function FolioToast({
   notice,
@@ -60,9 +63,11 @@ export function FolioToast({
   const id = notice?.id ?? null;
   const remaining = useRef(UNDO_MS);
   const wasHeld = useRef(false);
+  const [lit, setLit] = useState(TICKS);
   useEffect(() => {
     remaining.current = UNDO_MS;
     wasHeld.current = false;
+    setLit(TICKS);
   }, [id]);
   useEffect(() => {
     if (id === null || held || hidden) {
@@ -71,9 +76,14 @@ export function FolioToast({
     }
     if (wasHeld.current) remaining.current = Math.max(remaining.current, RELEASE_MS);
     const started = performance.now();
-    const timer = window.setTimeout(() => expireRef.current(id), remaining.current);
+    const from = remaining.current;
+    const timer = window.setTimeout(() => expireRef.current(id), from);
+    const tick = () => setLit(Math.ceil((Math.max(0, from - (performance.now() - started)) / UNDO_MS) * TICKS));
+    tick();
+    const ticker = window.setInterval(tick, UNDO_MS / TICKS / 2);
     return () => {
       window.clearTimeout(timer);
+      window.clearInterval(ticker);
       remaining.current = Math.max(0, remaining.current - (performance.now() - started));
     };
   }, [id, held, hidden]);
@@ -114,6 +124,11 @@ export function FolioToast({
       }}
     >
       <span className="f-toast__text">{shown.message}</span>
+      <span className="f-toast__ticks" aria-hidden="true">
+        {Array.from({ length: TICKS }, (_, i) => (
+          <span key={i} style={{ height: i === TICKS - 1 || i === 4 ? 12 : 8, opacity: i < lit ? 1 : 0.22 }} />
+        ))}
+      </span>
       <button type="button" className="f-btn f-toast__undo" onClick={undo} disabled={leaving}>
         <Icon name="undo" size={15} stroke={2} className={spin ? "is-spinning" : undefined} />
         {m.undo.action}

@@ -74,7 +74,9 @@ export function useRowController(order: string[]) {
     setMenu(task ? { id: task.id, kind: kind ?? "more", anchor: anchor ?? null } : null);
   }, []);
 
-  return { expandedId, setExpandedId: openOrShut, menu, rowEls, toggleExpand, collapse, focusRow, rowRef, onMenu };
+  // A page that shows the rows in another order than it passed (grouped)
+  // sets orderRef to what is on screen, so ↑ / ↓ walk the rows as seen.
+  return { expandedId, setExpandedId: openOrShut, menu, rowEls, orderRef, toggleExpand, collapse, focusRow, rowRef, onMenu };
 }
 
 export type RowController = ReturnType<typeof useRowController>;
@@ -232,12 +234,14 @@ export function GroupedTaskList({
   ctx,
   controller,
   flash,
+  hoverId,
   footer
 }: {
   groups: TaskGroup[];
   ctx: RowContext;
   controller: RowController;
   flash?: Map<string, number>;
+  hoverId?: string | null;
   footer?: ReactNode;
 }) {
   return (
@@ -254,6 +258,7 @@ export function GroupedTaskList({
               task={task}
               ctx={ctx}
               expanded={controller.expandedId === task.id}
+              hovered={hoverId === task.id}
               flashToken={flash?.get(task.id)}
               onToggleExpand={controller.toggleExpand}
               onCollapse={controller.collapse}

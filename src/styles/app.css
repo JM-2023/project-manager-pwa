@@ -4193,8 +4193,10 @@ button.project-row > span { flex: 1; min-width: 0; }
 /* =========================================================================
    Reduced motion
    ========================================================================= */
+/* The device's setting, unless Settings pins "full"; or "reduce" pinned
+   there (lib/motionPref.ts writes html[data-motion]). */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  html:not([data-motion="full"]) *, html:not([data-motion="full"]) *::before, html:not([data-motion="full"]) *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
@@ -4202,8 +4204,18 @@ button.project-row > span { flex: 1; min-width: 0; }
   }
   /* The * rules above don't reach view-transition pseudos; theme.ts already
      skips the transition, this is the CSS-side belt-and-braces. */
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
+  html:not([data-motion="full"])::view-transition-old(root),
+  html:not([data-motion="full"])::view-transition-new(root) {
     animation: none !important;
   }
+}
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-motion="reduce"]::view-transition-old(root),
+html[data-motion="reduce"]::view-transition-new(root) {
+  animation: none !important;
 }

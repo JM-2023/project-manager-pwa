@@ -49,13 +49,14 @@ const CLASSIC_MAP: Record<string, string> = {
 
 let appliedKeys: string[] = [];
 
+/** Classic retired (Folio 2): a device that had pinned it moves to Folio. */
 function readSkin(): Skin {
   try {
-    const raw = localStorage.getItem(SKIN_KEY);
-    return raw === "classic" || raw === "folio" ? raw : DEFAULT_SKIN;
+    if (localStorage.getItem(SKIN_KEY) === "classic") localStorage.removeItem(SKIN_KEY);
   } catch {
-    return DEFAULT_SKIN;
+    /* private mode */
   }
+  return DEFAULT_SKIN;
 }
 
 function readPalette(): string {
@@ -144,7 +145,7 @@ export function recolorPage(): void {
 }
 
 export function setSkin(next: Skin): void {
-  if (next === skin) return;
+  if (next === skin || next === "classic") return;
   const swap = () => {
     skin = next;
     try {

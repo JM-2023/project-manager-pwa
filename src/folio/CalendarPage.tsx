@@ -21,7 +21,7 @@ import {
   startOfYear,
   weekdayShort
 } from "../lib/dates";
-import { getTaskImportance, getTaskProgress, worklogBlocker, type TaskImportance } from "../lib/progress";
+import { getTaskImportance, getTaskProgress, worklogBlocker, worklogOutput, type TaskImportance } from "../lib/progress";
 import { useToday } from "../lib/useToday";
 import type { Task } from "../lib/types";
 import type { TaskPageProps } from "../pages/pageProps";
@@ -55,9 +55,10 @@ const IMP_COLORS = (["var(--f-ink)", "var(--f-mark2)", "var(--f-cellClear)", "va
 );
 const STAT_TINTS: Array<string | undefined> = [undefined, hue(PROGRESS, "var(--f-text)"), hue(OUTPUT, "var(--f-text)"), undefined];
 
-// Days sit on the page itself; a recorded day becomes a plane that deepens with its value.
+// The week's columns: a recorded day becomes a plane that deepens with its value.
 const heat = (v: number, has: boolean) =>
   has ? `color-mix(in srgb, ${INK_PROGRESS} ${(3 + v * 0.075).toFixed(2)}%, var(--f-plane))` : "transparent";
+const OUTPUT_DOT = hue(OUTPUT, "var(--f-muted)");
 
 function microTicks(v: number, n: number, tall: number, on: boolean) {
   const filled = Math.round(v / (100 / n));
@@ -379,18 +380,19 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                     const isT = date === today;
                     const isS = date === sel && inMonth;
                     const fut = date > today;
-                    const wave = (Math.floor(ci / 7) + (ci % 7)) * 18;
+                    const wave = (Math.floor(ci / 7) + (ci % 7)) * 14;
+                    const out = has && list.some((task) => worklogOutput(task));
+                    const blk = has && list.some((task) => worklogBlocker(task));
                     return (
                       <button
                         key={date}
                         type="button"
                         data-day={inMonth ? date : undefined}
                         className="f-btn f-dcell f-press2"
-                        aria-label={`${md(date)}${has ? ` ${sumLabel} ${v}%` : list.length ? ` ${f.calendar.taskN(list.length)}` : ""}`}
+                        aria-label={`${md(date)}${has ? ` ${sumLabel} ${v}%` : list.length ? ` ${f.calendar.taskN(list.length)}` : ""}${out ? ` · ${f.calendar.hasOutput}` : ""}${blk ? ` · ${f.calendar.hasBlocker}` : ""}`}
                         aria-pressed={isS}
                         disabled={!inMonth}
                         onClick={() => clickDay(date)}
-                        style={{ background: inMonth ? heat(v, has) : "transparent", transitionDelay: `${wave}ms, 0ms` }}
                       >
                         <span className="f-dcell__ring" aria-hidden="true" />
                         <span className="f-dcell__top">
@@ -404,31 +406,32 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                           >
                             {Number(date.slice(8, 10))}
                           </span>
-                          <span className="f-num f-dcell__v" style={{ opacity: has ? 1 : 0 }}>
-                            {has ? v : ""}
+                          <span className="f-dcell__dots" aria-hidden="true">
+                            {out ? <span className="f-dot" style={{ background: OUTPUT_DOT }} /> : null}
+                            {blk ? <span className="f-dot" style={{ background: "var(--f-accent)" }} /> : null}
                           </span>
                         </span>
-                        <span className="f-dcell__titles">
-                          {list.slice(0, 2).map((task) => {
-                            const pct = getTaskProgress(task);
-                            return (
-                              <span key={task.id} style={{ color: pct === 100 ? "var(--f-muted)" : "var(--f-text)" }}>
-                                <span
-                                  className="f-dcell__dot"
-                                  style={{ background: worklogBlocker(task) ? "var(--f-accent)" : pct === 100 ? INK_PROGRESS : "var(--f-line2)" }}
-                                />
-                                <span className="f-ellipsis">{task.title || f.untitled}</span>
-                              </span>
-                            );
-                          })}
-                        </span>
-                        <span className="f-microticks" aria-hidden="true" style={{ opacity: has ? 1 : 0 }}>
-                          {microTicks(v, 20, 10, has)}
+                        <span className="f-dcell__foot" aria-hidden="true" style={{ opacity: has ? 1 : 0, transitionDelay: `${wave}ms` }}>
+                          <span className="f-num f-dcell__v">
+                            {has ? v : ""}
+                            {has ? <span className="f-unit">%</span> : null}
+                          </span>
+                          <span className="f-microticks">{microTicks(v, 10, 14, has)}</span>
                         </span>
                       </button>
                     );
                   })}
                 {dayRing}
+              </div>
+              <div className="f-month__legend" aria-hidden="true">
+                <span>
+                  <span className="f-dot" style={{ background: OUTPUT_DOT }} />
+                  {f.calendar.hasOutput}
+                </span>
+                <span>
+                  <span className="f-dot" style={{ background: "var(--f-accent)" }} />
+                  {f.calendar.hasBlocker}
+                </span>
               </div>
             </section>
           ) : null}
@@ -492,19 +495,20 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
 
           {view === "year" ? (
             <section className="f-year" aria-label={f.calendar.views.year} key={`y${range.start}`} style={swapStyle}>
+              {/* A year is twelve rulers: a tick a day, as tall as the day went. */}
               {Array.from({ length: 12 }, (_, m) => {
                 const m0 = addMonths(range.start, m);
-                const days = eachDayInRange(m0, endOfMonth(m0)).filter((d) => d <= today);
-                const list = days.flatMap((d) => buckets.get(d) ?? []);
+                const days = eachDayInRange(m0, endOfMonth(m0));
+                const list = days.filter((d) => d <= today).flatMap((d) => buckets.get(d) ?? []);
                 const has = list.length > 0;
                 const v = has ? val(statsForTasks(list)) : 0;
                 const isCur = m0.slice(0, 7) === today.slice(0, 7);
-                const lead = (new Date(`${m0}T00:00:00`).getDay() + 6) % 7;
                 return (
                   <div key={m0} className={`f-ymonth${isCur ? " is-current" : ""}`}>
                     <button
                       type="button"
                       className="f-btn f-ymonth__head"
+                      aria-label={`${f.calendar.monthName(m + 1)}${has ? ` ${v}%` : ""}`}
                       onClick={() => {
                         setViewState("month");
                         setAnchor(m0);
@@ -512,38 +516,37 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                         setSwap((s) => s + 1);
                       }}
                     >
-                      <span className="f-h3">{f.calendar.monthName(m + 1)}</span>
-                      <span className="f-num f-small" style={{ color: has ? "var(--f-text)" : "var(--f-line2)" }}>
-                        {has ? `${v}%` : "—"}
-                      </span>
+                      {f.calendar.monthName(m + 1)}
                     </button>
-                    <div className="f-ymonth__grid">
-                      {Array.from({ length: lead }, (_, i) => (
-                        <span key={`l${i}`} />
-                      ))}
-                      {eachDayInRange(m0, endOfMonth(m0)).map((d) => {
-                        const dl = dayList(d);
-                        const rec = dl.length > 0 && d <= today;
+                    <div className="f-ymonth__ticks">
+                      {days.map((d, di) => {
+                        const rec = dayList(d).length > 0 && d <= today;
                         const dv = val(dayStats(d));
                         const isS = d === sel;
                         return (
                           <button
                             key={d}
                             type="button"
-                            className="f-btn f-ycell"
+                            className="f-btn f-yday"
                             aria-label={`${md(d)}${rec ? ` ${dv}%` : ""}`}
+                            aria-pressed={isS}
                             onClick={() => clickDay(d)}
-                            style={{
-                              // Ink over whatever is behind, so empty days still show on the
-                              // current month's plane.
-                              background: `color-mix(in srgb, ${INK_PROGRESS} ${rec ? Math.round(12 + dv * 0.88) : 6}%, transparent)`,
-                              boxShadow: isS ? "inset 0 0 0 1.5px var(--f-accent)" : d === today ? "inset 0 0 0 1.5px var(--f-ink)" : "none",
-                              opacity: d > today ? 0.5 : 1
-                            }}
-                          />
+                          >
+                            <span
+                              style={{
+                                height: rec ? Math.max(4, Math.round(dv * 0.28)) : 2,
+                                background: isS ? "var(--f-accent)" : rec ? INK_PROGRESS : "var(--f-line2)",
+                                opacity: isS || !rec ? 1 : 0.35 + dv / 150,
+                                transitionDelay: `${di * 6}ms`
+                              }}
+                            />
+                          </button>
                         );
                       })}
                     </div>
+                    <span className="f-num f-ymonth__v" style={{ color: has ? (isCur ? "var(--f-text)" : "var(--f-muted)") : "var(--f-line2)" }}>
+                      {has ? `${v}%` : "—"}
+                    </span>
                   </div>
                 );
               })}

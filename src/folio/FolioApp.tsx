@@ -18,7 +18,8 @@ import { FolioToday } from "./TodayPage";
 import { FolioProjects } from "./ProjectsPage";
 import { FolioCalendar } from "./CalendarPage";
 import { FolioIdeas, type HeldIdeaDelete } from "./IdeasPage";
-import { FolioSearch } from "./SearchPage";
+import { FolioSearchOverlay } from "./SearchPage";
+import { usePresence } from "../lib/usePresence";
 import { FolioSettings, type FolioSettingsProps } from "./SettingsPage";
 
 export interface UndoNoticeLike {
@@ -287,6 +288,12 @@ export function FolioApp(props: FolioAppProps) {
       drawer.hide();
       return;
     }
+    // Search comes up at once, in the same tap, so a phone raises its keyboard.
+    if (id === "search") {
+      drawer.hide();
+      setSearchOpen(true);
+      return;
+    }
     // The pill lands first; the page comes back with the new tab a beat later.
     pickTimer.current = window.setTimeout(
       () => {
@@ -298,6 +305,49 @@ export function FolioApp(props: FolioAppProps) {
       prefersReducedMotion() ? 0 : 340
     );
   }
+
+  /* ---------- search: a layer over whatever page is open ---------- */
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const search = usePresence(searchOpen, 400);
+  // ⌘K opens it from anywhere and closes it again.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      setSearchOpen((open) => !open);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  // The tab itself is no longer a page (an old link, a stale state): its layer instead.
+  useEffect(() => {
+    if (tab !== "search") return;
+    onNav("today");
+    setSearchOpen(true);
+  }, [tab, onNav]);
+  const nav = (id: TabId, leftAt?: number) => (id === "search" ? setSearchOpen(true) : onNav(id, leftAt));
+  const { onFiltersChange } = pageProps;
+  const openProject = useCallback(
+    (id: string) => {
+      onFiltersChange({ projectId: id });
+      if (tab !== "projects") onNav("projects");
+    },
+    [onFiltersChange, onNav, tab]
+  );
+  const searchLayer = search.mounted ? (
+    <FolioSearchOverlay
+      {...pageProps}
+      nextIdeas={nextIdeas}
+      closing={search.closing}
+      onExited={search.onExited}
+      onClose={() => setSearchOpen(false)}
+      onOpenDay={props.onOpenDay}
+      onOpenIdea={props.onOpenIdea}
+      onOpenProject={openProject}
+    />
+  ) : null;
 
   const settingsTab = () => onNav("settings");
   const page = renderPage(props, nextIdeas, deleteIdeaHeld);
@@ -311,11 +361,12 @@ export function FolioApp(props: FolioAppProps) {
               <Logo size={34} />
               <span className="f-side__name">{f.appName}</span>
             </div>
-            <FolioNav current={tab} onPick={onNav} counts={counts} variant="side" />
+            <FolioNav current={tab} onPick={nav} counts={counts} variant="side" />
             <span className="f-flex" />
             <StatusLine status={status} onSync={onSync} onOpenSettings={settingsTab} />
           </aside>
           <div className="f-content">{page}</div>
+          {searchLayer}
           <FolioToast notice={props.undoNotice} hidden={props.typing} onUndo={props.onUndo} onExpire={props.onExpireUndo} />
         </div>
       </FolioContext.Provider>
@@ -336,6 +387,7 @@ export function FolioApp(props: FolioAppProps) {
       >
         {page}
       </PhoneShell>
+      {searchLayer}
       <FolioToast notice={props.undoNotice} hidden={props.typing || drawerOpen} onUndo={props.onUndo} onExpire={props.onExpireUndo} />
     </FolioContext.Provider>
   );
@@ -353,7 +405,7 @@ function renderPage(props: FolioAppProps, nextIdeas: NextIdea[], deleteIdeaHeld:
     case "next":
       return <FolioIdeas {...pageProps} initialIdeaId={props.initialIdeaId} onDeleteIdeaHeld={deleteIdeaHeld} />;
     case "search":
-      return <FolioSearch {...pageProps} onOpenDay={props.onOpenDay} onOpenIdea={props.onOpenIdea} />;
+      return null;
     case "settings":
       return <FolioSettings {...props.settings} />;
     default:
@@ -436,21 +488,23 @@ function PhoneShell({
   const restTransform = "translate3d(0,0,0) rotateY(0deg)";
   const dur = open ? OPEN_MS : CLOSE_MS;
   const ease = "cubic-bezier(.32,.72,0,1)";
-  const stageStyle: React.CSSProperties = reduced
-    ? { opacity: open ? 0 : 1, transition: `opacity ${dur / 2}ms ease` }
-    : {
-        // Closed and settled: no transform at all, so fixed and sticky
-        // descendants position against the viewport again.
-        transform: open ? liftTransform : drawer.pinned ? restTransform : undefined,
-        borderRadius: open ? 12 : 0,
-        // Settled, drop the transition too, or removing the rest transform
-        // runs a no-op transition that keeps a transform on for its length.
-        transition: drawer.pinned ? `transform ${dur}ms ${ease}, border-radius ${dur}ms ${ease}` : undefined
-      };
+  // Reduced motion: the page is set aside and back without travelling (its
+  // shade still fades), so the drawer and the sliver work just the same.
+  const stageStyle: React.CSSProperties = {
+    // Closed and settled: no transform at all, so fixed and sticky
+    // descendants position against the viewport again.
+    transform: open ? liftTransform : drawer.pinned ? restTransform : undefined,
+    borderRadius: open ? 12 : 0,
+    // Settled, drop the transition too, or removing the rest transform
+    // runs a no-op transition that keeps a transform on for its length.
+    transition: drawer.pinned && !reduced ? `transform ${dur}ms ${ease}, border-radius ${dur}ms ${ease}` : undefined
+  };
   const shadowStyle: React.CSSProperties = {
     transform: open ? liftTransform : restTransform,
     opacity: open ? 1 : 0,
-    transition: `transform ${dur}ms ${ease}, opacity ${dur}ms ${open ? "cubic-bezier(.2,.7,.2,1)" : ease}`
+    transition: reduced
+      ? `opacity ${dur / 2}ms ease`
+      : `transform ${dur}ms ${ease}, opacity ${dur}ms ${open ? "cubic-bezier(.2,.7,.2,1)" : ease}`
   };
 
   return (
@@ -478,7 +532,7 @@ function PhoneShell({
       </aside>
 
       <div className="f-stageWrap">
-        {drawer.pinned && !reduced ? <span className="f-stage__shadow" aria-hidden="true" style={shadowStyle} /> : null}
+        {drawer.pinned ? <span className="f-stage__shadow" aria-hidden="true" style={shadowStyle} /> : null}
         <div ref={stageRef} className="f-stage" style={stageStyle}>
           <div ref={innerRef} className="f-stage__inner" style={drawer.pinned ? { transform: `translateY(${-drawer.savedY.current}px)` } : undefined}>
             <div

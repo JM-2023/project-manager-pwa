@@ -1,103 +1,118 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { ElasticBox, type Rect } from "../lib/elastic";
 import { prefersReducedMotion } from "./controls";
-import { glideSelection, type GlideBox } from "./motion";
 
 /**
- * Owns one selection highlight that moves like a light (see glideSelection):
- * when `selKey` changes it gathers off the old item, drifts and spreads over
- * the new one. Place and size are written straight onto the elements, so a
- * re-render never fights a running glide.
+ * Owns one selection highlight that travels to what was picked, on the same
+ * two springs as the nav's pill (lib/elastic): its leading edge leaves at
+ * once and the trailing one follows, so it stretches on the way and settles
+ * into the new item's box. Place and size are written straight onto the
+ * element, so a re-render never fights the move, and a pick made mid-way
+ * turns it around from wherever it is.
  *
  * `measure` returns the selected item's box in the highlight's container
  * (offset-based, so zoom and transforms don't skew it), or null to hide it.
- * When `scope` changes (a new period, a new result list) the highlight jumps
- * to its new place and fades in instead of travelling.
+ * When `scope` changes (a new period, a new result list) the highlight is
+ * simply at its new place and fades in instead of travelling. `stretch` is
+ * the most it may grow on the way, as a share of its own size.
  *
- * The container of a filled highlight must carry `f-glideHost`: the glide
- * paints under the container's content (z-index -1), which only stays inside
- * the container when the container is its own stacking context. Without it
- * the colour would sink under the page. The ring variant (`f-glide--ring`)
- * rides above its cells instead and has no glow element.
+ * The container of a filled highlight must carry `f-glideHost`: the
+ * highlight paints under the container's content (z-index -1), which only
+ * stays inside the container when that is its own stacking context. Without
+ * it the colour would sink under the page. The calendar's (`f-glide--day`)
+ * rides above the cells as a ring in Spectrum, whose cells have grounds.
  */
-export function useSelectionGlide(selKey: string | null, measure: () => GlideBox | null, scope: unknown = null) {
-  const slabRef = useRef<HTMLSpanElement | null>(null);
-  const blobRef = useRef<HTMLSpanElement | null>(null);
-  const glowRef = useRef<HTMLSpanElement | null>(null);
-  const runs = useRef<Animation[]>([]);
-  const shown = useRef<{ key: string | null; scope: unknown; box: GlideBox | null }>({ key: null, scope: undefined, box: null });
+export function useSelectionGlide(selKey: string | null, measure: () => Rect | null, { scope = null, stretch = 1.6 }: { scope?: unknown; stretch?: number } = {}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const box = useRef<ElasticBox | null>(null);
+  if (!box.current) box.current = new ElasticBox(stretch, 0.1);
+  const raf = useRef(0);
+  const shown = useRef<{ key: string | null; scope: unknown; at: Rect | null }>({ key: null, scope: undefined, at: null });
   const measureRef = useRef(measure);
   measureRef.current = measure;
 
-  const place = (box: GlideBox | null) => {
-    const slab = slabRef.current;
-    const blob = blobRef.current;
-    if (!slab || !blob) return;
-    slab.style.visibility = box ? "visible" : "hidden";
-    if (!box) return;
-    slab.style.transform = `translate(${box.cx}px, ${box.cy}px)`;
-    blob.style.width = `${box.width}px`;
-    blob.style.height = `${box.height}px`;
-  };
-  const flying = () => runs.current.some((run) => run.playState === "running");
+  function paint() {
+    const el = ref.current;
+    if (!el || !box.current) return;
+    const r = box.current.rect();
+    el.style.transform = `translate(${r.left.toFixed(2)}px, ${r.top.toFixed(2)}px)`;
+    el.style.width = `${r.width.toFixed(2)}px`;
+    el.style.height = `${r.height.toFixed(2)}px`;
+  }
+  function stop() {
+    cancelAnimationFrame(raf.current);
+    raf.current = 0;
+  }
+  function run() {
+    if (raf.current) return;
+    let last = performance.now();
+    const frame = (now: number) => {
+      // A dropped frame slows the move rather than skipping it.
+      const moving = box.current?.advance(Math.min(1 / 30, Math.max(0.001, (now - last) / 1000)));
+      last = now;
+      paint();
+      raf.current = moving ? requestAnimationFrame(frame) : 0;
+    };
+    raf.current = requestAnimationFrame(frame);
+  }
 
   useLayoutEffect(() => {
-    const slab = slabRef.current;
-    const blob = blobRef.current;
     const to = measureRef.current();
     const prev = shown.current;
-    shown.current = { key: selKey, scope, box: to };
-    if (!slab || !blob) return;
+    shown.current = { key: selKey, scope, at: to };
+    const el = ref.current;
+    if (!el || !box.current) return;
+    el.style.visibility = to ? "visible" : "hidden";
+    if (!to) return stop();
     const sameScope = prev.scope === scope;
-    const moved = sameScope && prev.key !== selKey && prev.box && to;
-    let from = prev.box;
-    if (moved && flying()) {
-      // Start from wherever the light is right now.
-      const m = new DOMMatrixReadOnly(getComputedStyle(slab).transform);
-      const cs = getComputedStyle(blob);
-      from = { cx: m.m41, cy: m.m42, width: parseFloat(cs.width) || to.width, height: parseFloat(cs.height) || to.height };
+    if (sameScope && prev.key !== selKey && prev.at && !prefersReducedMotion()) {
+      box.current.go(to);
+      run();
+      return;
     }
-    if (moved || !sameScope || !to) {
-      runs.current.forEach((run) => run.cancel());
-      runs.current = [];
+    if (raf.current && sameScope) {
+      // The item moved or changed size while the highlight is on its way.
+      if (!prev.at || !same(prev.at, to)) box.current.go(to);
+      return;
     }
-    place(to);
-    if (moved && from && to && (Math.abs(from.cx - to.cx) > 0.5 || Math.abs(from.cy - to.cy) > 0.5)) {
-      runs.current = glideSelection({ slab, blob, glow: glowRef.current }, from, to);
-    } else if (!sameScope && to && prev.scope !== undefined && !prefersReducedMotion() && typeof slab.animate === "function") {
+    stop();
+    box.current.place(to);
+    paint();
+    if (!sameScope && prev.scope !== undefined && !prefersReducedMotion() && typeof el.animate === "function") {
       // A new period or list: the highlight settles in after the content.
-      runs.current = [
-        slab.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 140, easing: "ease-out", fill: "backwards" })
-      ];
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 140, easing: "ease-out", fill: "backwards" });
     }
   });
 
-  // Rows folding, a window resize: re-place without travelling.
+  // Rows folding, a window resize: stay on the item without travelling.
   useEffect(() => {
-    const host = slabRef.current?.parentElement;
+    const host = ref.current?.parentElement;
     if (!host || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
-      if (flying()) return;
-      const box = measureRef.current();
-      shown.current = { ...shown.current, box };
-      place(box);
+      const to = measureRef.current();
+      const was = shown.current.at;
+      shown.current = { ...shown.current, at: to };
+      if (!to || !box.current || (was && same(was, to))) return;
+      if (raf.current) box.current.go(to);
+      else {
+        box.current.place(to);
+        paint();
+      }
     });
     ro.observe(host);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
 
-  useEffect(() => () => runs.current.forEach((run) => run.cancel()), []);
+  useEffect(() => stop, []);
 
-  return { slabRef, blobRef, glowRef };
+  return ref;
 }
 
+const same = (a: Rect, b: Rect) => a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+
 /** An element's box in its offset parent, as useSelectionGlide measures it. */
-export function boxOf(el: HTMLElement | null | undefined, inset = 0): GlideBox | null {
+export function boxOf(el: HTMLElement | null | undefined): Rect | null {
   if (!el || !el.offsetWidth) return null;
-  return {
-    cx: el.offsetLeft + el.offsetWidth / 2,
-    cy: el.offsetTop + el.offsetHeight / 2,
-    width: el.offsetWidth - inset * 2,
-    height: el.offsetHeight - inset * 2
-  };
+  return { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
 }

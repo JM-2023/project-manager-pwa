@@ -117,10 +117,9 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
   useLayoutEffect(() => {
     if (shown.current === sel) return;
     shown.current = sel;
-    if (!wide) return;
     const blocks = detailRef.current?.querySelectorAll(":scope > *");
     blocks?.forEach((el, i) => landIn(el, Math.min(i, 4)));
-    // Stacked under the list (a narrow window), the new detail can start
+    // Stacked under the list (a phone, a narrow window), the new detail can start
     // below the fold: bring its head up so the pick visibly lands.
     const detail = detailRef.current;
     if (detail?.parentElement && getComputedStyle(detail.parentElement).flexDirection === "column") {
@@ -128,7 +127,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
         detail.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
       }
     }
-  }, [sel, wide]);
+  }, [sel]);
 
   /* ---------- the list: rows and the sliding selection slab ---------- */
 
@@ -138,7 +137,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     { id: NO_PROJECT_FILTER, name: f.noProject, mark: "none" as MarkKind, s: sumOf(byProject.get(NO_PROJECT_FILTER) ?? []) }
   ];
   const rowH = wide ? 76 : 68;
-  // A new pick lifts the highlight off the old row and settles it on the new one.
+  // The highlight travels to the picked row the way the nav's pill does.
   const listRef = useRef<HTMLElement | null>(null);
   const glide = useSelectionGlide(sel || "all", () => boxOf(listRef.current?.querySelector<HTMLElement>('[aria-current="page"]')));
 
@@ -369,11 +368,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
             aria-label={f.projects.listAria}
             style={{ "--f-ph": `var(--f-h-${markHue(detailMark) ?? "blue"})` } as CSSProperties}
           >
-            <span ref={glide.slabRef} className="f-glide" aria-hidden="true">
-              <span ref={glide.blobRef} className="f-glide__blob">
-                <span ref={glide.glowRef} className="f-glide__glow" />
-              </span>
-            </span>
+            <span ref={glide} className="f-glide" aria-hidden="true" />
             {listRows.map((row) => {
               const on = row.id === sel;
               return (
@@ -631,7 +626,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                 <input
                   className="f-in"
                   value={taskTitle}
-                  placeholder={f.projects.newTaskPh(detailName)}
+                  placeholder={wide ? f.projects.newTaskPh(detailName) : f.projects.newTaskShort}
                   aria-label={f.projects.newTaskPh(detailName)}
                   onChange={(event) => setTaskTitle(event.target.value)}
                   onKeyDown={(event) => {

@@ -117,7 +117,8 @@ function IdeaRow({
           }}
         />
       </span>
-      <span className="f-irow__tools">
+      {/* The press leaves the focus in the row: losing it would fold these away before the click. */}
+      <span className="f-irow__tools" onMouseDown={(event) => event.preventDefault()}>
         <button type="button" className="f-btn f-tool" aria-label={f.ideas.promote} title={f.ideas.promote} onClick={() => onPromote(idea, el.current)}>
           <Icon name="today" size={16} />
         </button>

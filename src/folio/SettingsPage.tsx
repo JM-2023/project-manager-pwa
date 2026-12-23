@@ -172,7 +172,7 @@ export function FolioSettings({
   /* ---------- skins: the pick glides from page to page ---------- */
 
   const palRef = useRef<HTMLDivElement | null>(null);
-  const glide = useSelectionGlide(palette, () => boxOf(palRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')));
+  const glide = useSelectionGlide(palette, () => boxOf(palRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')), { stretch: 0.3 });
 
   /* ---------- clearing this device: it happens unless undone ---------- */
 
@@ -214,11 +214,7 @@ export function FolioSettings({
         <div className="f-pal">
           <span className="f-pal__label">{f.settings.palette}</span>
           <div ref={palRef} role="radiogroup" aria-label={f.settings.palette} className="f-pal__grid f-glideHost">
-            <span ref={glide.slabRef} className="f-glide" aria-hidden="true">
-              <span ref={glide.blobRef} className="f-glide__blob">
-                <span ref={glide.glowRef} className="f-glide__glow" />
-              </span>
-            </span>
+            <span ref={glide} className="f-glide" aria-hidden="true" />
             {FOLIO_PALETTES.map((id) => {
               const on = id === palette;
               return (

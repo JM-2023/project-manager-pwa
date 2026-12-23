@@ -17,10 +17,10 @@
 export type FolioPaletteId = "spectrum" | "glass";
 
 /** In the order Settings lists them; the default leads. */
-export const FOLIO_PALETTES: readonly FolioPaletteId[] = ["spectrum", "glass"];
+export const FOLIO_PALETTES: readonly FolioPaletteId[] = ["glass", "spectrum"];
 
 /** What a device that never picked a skin sees (theme-init.js falls back to the same). */
-export const DEFAULT_PALETTE_ID: FolioPaletteId = "spectrum";
+export const DEFAULT_PALETTE_ID: FolioPaletteId = "glass";
 
 /** Spectrum: a warm white page and deep indigo ink, so the hues sit on
  *  something quiet; the accent is a brick red kept for blockers. */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   bucketTasksByDay,
   importanceMixForDays,
@@ -297,19 +297,16 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
 
   const weekdays = wide ? f.calendar.weekdaysLong : f.calendar.weekdays;
 
-  // The chosen day's ring moves like a light from day to day; a new period
-  // brings it in with the grid instead.
+  // The chosen day's mark travels from day to day, stretching a little on the
+  // way; a new period brings it in with the grid instead. Spectrum draws it as
+  // a ring over the cells, Soft Glass as a tint under their words.
   const gridRef = useRef<HTMLElement | null>(null);
   const glide = useSelectionGlide(
     view === "year" ? null : sel,
     () => (view === "year" ? null : boxOf(gridRef.current?.querySelector<HTMLElement>(`[data-day="${sel}"]`))),
-    `${view}:${range.start}`
+    { scope: `${view}:${range.start}`, stretch: 0.4 }
   );
-  const dayRing = (
-    <span ref={glide.slabRef} className="f-glide f-glide--ring" aria-hidden="true">
-      <span ref={glide.blobRef} className="f-glide__blob" />
-    </span>
-  );
+  const dayMark = <span ref={glide} className="f-glide f-glide--day" aria-hidden="true" />;
 
   return (
     <main className="page-content f-page f-calendar" onKeyDown={onKeyDown}>
@@ -369,7 +366,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                   </span>
                 ))}
               </div>
-              <div ref={(el) => { gridRef.current = el; }} className="f-month__grid" style={swapStyle} key={`m${range.start}`}>
+              <div ref={(el) => { gridRef.current = el; }} className="f-month__grid f-glideHost" style={swapStyle} key={`m${range.start}`}>
                 {monthGridWeeks(anchor)
                   .flat()
                   .map(({ date, inMonth }, ci) => {
@@ -421,7 +418,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                       </button>
                     );
                   })}
-                {dayRing}
+                {dayMark}
               </div>
               <div className="f-month__legend" aria-hidden="true">
                 <span>
@@ -437,7 +434,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
           ) : null}
 
           {view === "week" ? (
-            <section ref={gridRef} className="f-wcols" aria-label={f.calendar.views.week} key={`w${range.start}`} style={swapStyle}>
+            <section ref={gridRef} className="f-wcols f-glideHost" aria-label={f.calendar.views.week} key={`w${range.start}`} style={swapStyle}>
               {eachDayInRange(range.start, range.end).map((date, i) => {
                 const list = dayList(date);
                 const s = dayStats(date);
@@ -445,51 +442,55 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                 const v = val(s);
                 const isT = date === today;
                 const isS = date === sel;
+                // The column's ground is a layer of its own, so the highlight can
+                // pass between it and the words (Soft Glass).
                 return (
-                  <button
-                    key={date}
-                    type="button"
-                    data-day={date}
-                    className="f-btn f-wcol"
-                    aria-pressed={isS}
-                    aria-label={`${md(date)} ${weekdays[i]}${has ? ` ${v}%` : ""}`}
-                    onClick={() => clickDay(date)}
-                    style={{ background: heat(v, has) }}
-                  >
-                    <span className="f-dcell__ring" aria-hidden="true" />
-                    <span className="f-wcol__top">
-                      <span className="f-small f-muted">{weekdays[i]}</span>
-                      <span
-                        className={`f-num f-dcell__d${isT ? " is-today" : ""}`}
-                        style={{ background: isT ? "var(--f-ink)" : "transparent", color: isT ? "var(--f-onInk)" : "var(--f-text)" }}
-                      >
-                        {Number(date.slice(8, 10))}
+                  <Fragment key={date}>
+                    <button
+                      type="button"
+                      data-day={date}
+                      className="f-btn f-wcol"
+                      aria-pressed={isS}
+                      aria-label={`${md(date)} ${weekdays[i]}${has ? ` ${v}%` : ""}`}
+                      onClick={() => clickDay(date)}
+                      style={{ gridColumn: i + 1 }}
+                    >
+                      <span className="f-dcell__ring" aria-hidden="true" />
+                      <span className="f-wcol__top">
+                        <span className="f-small f-muted">{weekdays[i]}</span>
+                        <span
+                          className={`f-num f-dcell__d${isT ? " is-today" : ""}`}
+                          style={{ background: isT ? "var(--f-ink)" : "transparent", color: isT ? "var(--f-onInk)" : "var(--f-text)" }}
+                        >
+                          {Number(date.slice(8, 10))}
+                        </span>
                       </span>
-                    </span>
-                    <span className="f-num f-wcol__v" style={{ color: has ? "var(--f-text)" : "var(--f-line2)" }}>
-                      {has ? v : "—"}
-                      {has ? <span className="f-unit">%</span> : null}
-                    </span>
-                    <span className="f-microticks f-microticks--tall" aria-hidden="true">
-                      {microTicks(v, 20, 12, has)}
-                    </span>
-                    <span className="f-wcol__tasks">
-                      {list.slice(0, wide ? 6 : 3).map((task) => {
-                        const pct = getTaskProgress(task);
-                        return (
-                          <span key={task.id} className="f-wcol__task">
-                            <span className="f-clamp2" style={{ color: pct === 100 ? "var(--f-muted)" : "var(--f-text)" }}>
-                              {task.title || f.untitled}
+                      <span className="f-num f-wcol__v" style={{ color: has ? "var(--f-text)" : "var(--f-line2)" }}>
+                        {has ? v : "—"}
+                        {has ? <span className="f-unit">%</span> : null}
+                      </span>
+                      <span className="f-microticks f-microticks--tall" aria-hidden="true">
+                        {microTicks(v, 20, 12, has)}
+                      </span>
+                      <span className="f-wcol__tasks">
+                        {list.slice(0, wide ? 6 : 3).map((task) => {
+                          const pct = getTaskProgress(task);
+                          return (
+                            <span key={task.id} className="f-wcol__task">
+                              <span className="f-clamp2" style={{ color: pct === 100 ? "var(--f-muted)" : "var(--f-text)" }}>
+                                {task.title || f.untitled}
+                              </span>
+                              <MiniCells pct={pct} w={12} h={5} />
                             </span>
-                            <MiniCells pct={pct} w={12} h={5} />
-                          </span>
-                        );
-                      })}
-                    </span>
-                  </button>
+                          );
+                        })}
+                      </span>
+                    </button>
+                    <span className="f-wcol__ground" aria-hidden="true" style={{ gridColumn: i + 1, background: heat(v, has) }} />
+                  </Fragment>
                 );
               })}
-              {dayRing}
+              {dayMark}
             </section>
           ) : null}
 

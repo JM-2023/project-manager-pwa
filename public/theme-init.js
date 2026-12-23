@@ -10,10 +10,10 @@
     if (t === "light" || t === "dark") root.setAttribute("data-theme", t);
     var dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
-    // The skin: Soft Glass when picked, else Spectrum (the default, and where
-    // a stored skin that has gone lands). The first frame's tokens only; keep
+    // The skin: Soft Glass (the default, and where a stored skin that has gone
+    // lands) until Spectrum is picked. The first frame's tokens only; keep
     // in step with src/folio/tokens.ts and src/lib/skin.ts.
-    var glass = localStorage.getItem("pm:palette") === "glass";
+    var glass = localStorage.getItem("pm:palette") !== "spectrum";
     var hx = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
     var mx = function (a, b, f) {
       var A = hx(a), B = hx(b);

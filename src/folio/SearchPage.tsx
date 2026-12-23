@@ -16,7 +16,7 @@ import { newestFirst } from "../state/appStore";
 import type { NextIdea, Project, Task } from "../lib/types";
 import type { TaskPageProps } from "../pages/pageProps";
 import { useFolio } from "./context";
-import { Fold, Seg, UnderlineRadio, useLayer } from "./controls";
+import { Fold, prefersReducedMotion, Seg, UnderlineRadio, useLayer } from "./controls";
 import { hue, PAGE_HUES } from "./hue";
 import { Icon } from "./Icon";
 import { Odometer } from "./Odometer";
@@ -131,20 +131,28 @@ function TaskPreview({
     [f.row.nextStep, task.next_action ?? "", false]
   ];
   if (task.notes) rows.push([f.row.notes, task.notes, false]);
+  const del = (
+    <button type="button" className="f-btn f-ib f-press f-pv__del" aria-label={f.row.delete} title={f.row.delete} onClick={onDelete}>
+      <Icon name="trash" size={16} />
+    </button>
+  );
+  // On a phone it opens right under its own row, which already says what it is.
   return (
     <section className="f-pv" key={task.id}>
-      <div className="f-pv__meta f-land">
-        <Mark kind={mark} />
-        <span className="f-ellipsis">
-          {projectName} · {formatDayLabel(taskDay(task), lang)}
-        </span>
-        <button type="button" className="f-btn f-ib f-press f-pv__del" aria-label={f.row.delete} title={f.row.delete} onClick={onDelete}>
-          <Icon name="trash" size={16} />
-        </button>
-      </div>
-      <h2 className="f-pv__title f-land" style={{ animationDelay: "20ms" }}>
-        <Hl text={task.title || f.untitled} q={q} />
-      </h2>
+      {wide ? (
+        <>
+          <div className="f-pv__meta f-land">
+            <Mark kind={mark} />
+            <span className="f-ellipsis">
+              {projectName} · {formatDayLabel(taskDay(task), lang)}
+            </span>
+            {del}
+          </div>
+          <h2 className="f-pv__title f-land" style={{ animationDelay: "20ms" }}>
+            <Hl text={task.title || f.untitled} q={q} />
+          </h2>
+        </>
+      ) : null}
       <div className="f-pv__bar f-land" style={{ animationDelay: "40ms" }}>
         <ImpLabel imp={getTaskImportance(task)} />
         <Cells
@@ -170,6 +178,7 @@ function TaskPreview({
           {f.search.copyToday}
           {wide ? <kbd className="f-pv__kbd">⌘↵</kbd> : null}
         </button>
+        {wide ? null : del}
       </div>
     </section>
   );
@@ -180,14 +189,18 @@ function IdeaPreview({ idea, q, group, onOpen }: { idea: NextIdea; q: string; gr
   const { wide } = useFolio();
   return (
     <section className="f-pv" key={idea.id}>
-      <div className="f-pv__meta f-land">
-        <span className="f-ellipsis">
-          {f.search.group} · {group}
-        </span>
-      </div>
-      <h2 className="f-pv__title f-land" style={{ animationDelay: "20ms" }}>
-        <Hl text={idea.title || f.untitled} q={q} />
-      </h2>
+      {wide ? (
+        <>
+          <div className="f-pv__meta f-land">
+            <span className="f-ellipsis">
+              {f.search.group} · {group}
+            </span>
+          </div>
+          <h2 className="f-pv__title f-land" style={{ animationDelay: "20ms" }}>
+            <Hl text={idea.title || f.untitled} q={q} />
+          </h2>
+        </>
+      ) : null}
       {idea.note ? <Fields rows={[[f.ideas.notePh, idea.note, false]]} q={q} /> : null}
       <div className="f-pv__acts f-land" style={{ animationDelay: "80ms" }}>
         <button type="button" className="f-btn f-inkb f-press" onClick={onOpen}>
@@ -209,13 +222,17 @@ function ProjectPreview({ hit, q, mark, onOpen }: { hit: ProjectHit; q: string; 
   const next = recent.filter((t) => getTaskProgress(t) < 100).map((t) => t.next_action ?? "").find(Boolean) ?? "";
   return (
     <section className="f-pv" key={hit.id}>
-      <div className="f-pv__meta f-land">
-        <Mark kind={mark} />
-        <span>{f.search.projectMeta(hit.tasks.length)}</span>
-      </div>
-      <h2 className="f-pv__title f-land" style={{ animationDelay: "20ms" }}>
-        <Hl text={hit.project.name} q={q} />
-      </h2>
+      {wide ? (
+        <>
+          <div className="f-pv__meta f-land">
+            <Mark kind={mark} />
+            <span>{f.search.projectMeta(hit.tasks.length)}</span>
+          </div>
+          <h2 className="f-pv__title f-land" style={{ animationDelay: "20ms" }}>
+            <Hl text={hit.project.name} q={q} />
+          </h2>
+        </>
+      ) : null}
       <div className="f-pv__bar f-land" style={{ animationDelay: "40ms" }}>
         <TickStrip pct={hit.pct} n={30} tall={12} />
         <span className="f-num f-row__pct">
@@ -367,7 +384,7 @@ export function FolioSearchOverlay(props: SearchOverlayProps) {
   const glide = useSelectionGlide(
     wide && selIndex >= 0 && sel ? sel.id : null,
     () => (wide && selIndex >= 0 ? boxOf(listRef.current?.querySelector<HTMLElement>('.f-hit[aria-selected="true"]')) : null),
-    `${scope}|${q}|${imp}|${sort}`
+    { scope: `${scope}|${q}|${imp}|${sort}` }
   );
 
   /* ---------- actions ---------- */
@@ -447,21 +464,46 @@ export function FolioSearchOverlay(props: SearchOverlayProps) {
       <ProjectPreview hit={hit} q={q} mark={markOf(hit.project.id)} onOpen={() => open(hit)} />
     );
 
+  // A phone opens the pick in place: the list scrolls along while it unfolds
+  // (and while the one before folds up above it) so all of it is in view.
+  useLayoutEffect(() => {
+    if (wide || !selId) return;
+    const block = listRef.current?.querySelector(`[data-hit="${CSS.escape(selId)}"]`)?.parentElement;
+    const scroller = block?.closest<HTMLElement>(".f-sov__list");
+    if (!block || !scroller) return;
+    const until = performance.now() + (prefersReducedMotion() ? 0 : 460);
+    let frame = 0;
+    const keep = () => {
+      const b = block.getBoundingClientRect();
+      const s = scroller.getBoundingClientRect();
+      const above = b.top - s.top - 6;
+      const below = b.bottom - s.bottom + 14;
+      if (above < 0) scroller.scrollTop += above;
+      else if (below > 0) scroller.scrollTop += Math.min(below, above);
+      frame = performance.now() < until ? requestAnimationFrame(keep) : 0;
+    };
+    const stop = () => cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(keep);
+    scroller.addEventListener("pointerdown", stop, { passive: true });
+    scroller.addEventListener("wheel", stop, { passive: true });
+    return () => {
+      stop();
+      scroller.removeEventListener("pointerdown", stop);
+      scroller.removeEventListener("wheel", stop);
+    };
+  }, [selId, wide]);
+
   const placeholder = scope === "tasks" ? f.search.placeholder : scope === "ideas" ? f.search.ideasPh : f.search.projectsPh;
 
   const results = (
     <div className="f-hits f-glideHost" ref={listRef} role="listbox" aria-label={f.search.scope[scope]}>
-      <span ref={glide.slabRef} className="f-glide" aria-hidden="true">
-        <span ref={glide.blobRef} className="f-glide__blob">
-          <span ref={glide.glowRef} className="f-glide__glow" />
-        </span>
-      </span>
+      <span ref={glide} className="f-glide" aria-hidden="true" />
       {shown.map((hit) => {
         const on = sel?.id === hit.id;
         const title = hit.kind === "task" ? hit.task.title : hit.kind === "idea" ? hit.idea.title : hit.project.name;
         const pct = hit.kind === "task" ? getTaskProgress(hit.task) : hit.kind === "project" ? hit.pct : 0;
         return (
-          <div key={hit.id} role="presentation">
+          <div key={hit.id} role="presentation" className={`f-hitw${!wide && on ? " is-open" : ""}`}>
             <button
               type="button"
               role="option"
@@ -507,9 +549,7 @@ export function FolioSearchOverlay(props: SearchOverlayProps) {
               )}
             </button>
             {!wide ? (
-              <Fold open={on}>
-                <div className="f-hit__inline">{on ? preview(hit) : null}</div>
-              </Fold>
+              <Fold open={on}>{on ? <div className="f-hit__inline">{preview(hit)}</div> : null}</Fold>
             ) : null}
           </div>
         );

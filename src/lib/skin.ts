@@ -4,7 +4,7 @@ import { folioTokens, paletteById, type FolioPaletteId } from "../folio/tokens";
 import { crossFade } from "./crossFade";
 
 /**
- * Which skin paints the app: Spectrum (the default) or Soft Glass. Both draw
+ * Which skin paints the app: Soft Glass (the default) or Spectrum. Both draw
  * the same pages from the same store; what differs is the token set
  * (folio/tokens.ts) and, for Soft Glass, the shapes and materials in
  * folio/glass.css, keyed on html[data-palette]. A device-local display

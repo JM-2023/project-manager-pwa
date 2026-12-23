@@ -18,7 +18,7 @@ html[data-skin="folio"] {
   --f-out: cubic-bezier(.22, 1, .36, 1);
   --f-spring: cubic-bezier(.3, 1.4, .5, 1);
   /* One motion scale. Instant: colour, opacity, a press. Quick: menus, tips,
-     focus. Mid: selection glides, page swaps (--f-ease). Slow: rulers and
+     focus. Mid: page swaps (--f-ease). Slow: rulers and
      counters. A disclosure (and its chevron) takes the fold's 300ms. The
      overshoot (--f-spring) belongs to the switchers and the cells; the nav
      icons, the pill, the drawer and the ruler keep their own tuned springs. */
@@ -229,22 +229,17 @@ html.f-recolor *::after {
   --f-h-orange: var(--f-hi-orange);
   --f-h-slate: var(--f-hi-slate);
 }
-/* A selection that moves like a light (useSelectionGlide): a zero-size
-   point carries the centre, the blob is the shape around it.
-   A filled glide sits under everything in its host, and the host
-   (.f-glideHost) is its own stacking context, so the rows' text is painted
-   in the host's foreground layer, always above the glide. While it flies
-   the glide is a composited layer, and with the glide as an ordinary
-   positioned sibling iOS Safari decided the overlap wrongly and drew the
-   colour over the text until the flight ended. */
+/* The highlight that travels to what was picked (useSelectionGlide), on the
+   nav pill's two springs. A filled one sits under everything in its host,
+   and the host (.f-glideHost) is its own stacking context, so the rows'
+   text is always painted above it: as an ordinary positioned sibling, iOS
+   Safari decided the overlap wrongly and drew the colour over the text
+   until the move ended. */
 .f-glideHost { isolation: isolate; }
-.f-glide { position: absolute; z-index: -1; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
-.f-glide__blob { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border-radius: 12px; background: var(--f-sel); overflow: hidden; }
-.f-glide__glow { position: absolute; inset: 0; border-radius: inherit; background: var(--f-ink); opacity: 0; }
+.f-glide { position: absolute; z-index: -1; left: 0; top: 0; border-radius: 12px; pointer-events: none; visibility: hidden; transition: background-color 280ms, box-shadow 280ms; }
 /* The calendar's ring has to pass over the cells' own grounds, so it rides
    above them; it is only a hollow line, with no fill to cover the digits. */
-.f-glide--ring { z-index: 2; }
-.f-glide--ring .f-glide__blob { background: transparent; box-shadow: inset 0 0 0 1.5px var(--f-ink); }
+.f-glide--day { z-index: 2; }
 .f-h1 { margin: 0; font-family: var(--f-serif); font-size: 34px; line-height: 44px; font-weight: 700; color: var(--f-text); }
 .f-h2 { margin: 0; font-family: var(--f-serif); font-size: 20px; font-weight: 700; }
 .f-h3 { font-family: var(--f-serif); font-size: 15px; font-weight: 700; color: var(--f-text); }
@@ -468,6 +463,12 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
   vertical-align: top;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 .25em, #000 calc(100% - .25em), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 .25em, #000 calc(100% - .25em), transparent 100%);
+}
+/* The big numbers have words close above and below: their digits fade out
+   sooner (clear of a resting digit, .45em to 1.16em), not across those words. */
+:is(.f-band__hero, .f-psum__num, .f-csum__big) .f-win {
+  -webkit-mask-image: linear-gradient(to bottom, transparent .2em, #000 .38em, #000 calc(100% - .36em), transparent calc(100% - .18em));
+  mask-image: linear-gradient(to bottom, transparent .2em, #000 .38em, #000 calc(100% - .36em), transparent calc(100% - .18em));
 }
 .f-col { display: block; white-space: pre; text-align: center; line-height: 1.6em; will-change: transform; }
 
@@ -745,7 +746,12 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-row__titleBtn, .f-row__titleOpen { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; text-align: left; min-width: 0; }
 .f-row__titleText { position: relative; display: inline-block; max-width: 100%; font-size: 15.5px; font-weight: 500; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top; transition: color 300ms; }
 .f-row__strike { position: absolute; left: 0; right: 0; top: 12px; height: 1.5px; background: currentColor; transition: transform 320ms cubic-bezier(.6, 0, .2, 1); }
-.f-ttl-in { appearance: none; border: 0; background: transparent; font: inherit; font-size: 15.5px; font-weight: 500; line-height: 22px; height: 22px; padding: 0; color: var(--f-text); outline: none; width: 100%; min-width: 0; }
+.f-ttl-in { appearance: none; display: block; border: 0; background: transparent; font: inherit; font-size: 15.5px; font-weight: 500; line-height: 22px; height: 22px; padding: 0; color: var(--f-text); outline: none; width: 100%; min-width: 0; resize: none; overflow: hidden; }
+/* Shut, a title is one line; open, all of it shows. The lines below the
+   first unroll with the row (--h is the full height, TaskRow.tsx). */
+.f-row__ttlShut { display: block; width: 100%; height: 22px; }
+.f-row__ttl { display: block; width: 100%; height: calc(22px + (var(--h, 22px) - 22px) * var(--disclose)); overflow: hidden; }
+.f-row__ttl .f-row__titleText { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 .f-ttl-in::placeholder { color: var(--f-muted); }
 .f-row__meta { display: flex; align-items: center; gap: 12px; max-width: 100%; font-size: 12.5px; line-height: 18px; color: var(--f-muted); white-space: nowrap; overflow: hidden; }
 .f-row__proj, .f-row__note, .f-imp { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
@@ -758,8 +764,9 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
    and fades ahead of the fold; its 5px of air is padding inside the clip. */
 .f-row__snip { overflow: hidden; cursor: pointer; opacity: clamp(0, 1 - var(--disclose) * 2.2, 1); }
 .f-row.is-open .f-row__snip { height: 0; cursor: default; }
-.f-row__snippet { display: flex; align-items: center; gap: 16px; max-width: 100%; padding-top: 5px; font-size: 12.5px; line-height: 18px; color: var(--f-muted); white-space: nowrap; overflow: hidden; }
-.f-row__sn { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+/* What came out and what is in the way: side by side when both fit whole, else one under the other. */
+.f-row__snippet { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; max-width: 100%; padding-top: 5px; font-size: 12.5px; line-height: 18px; color: var(--f-muted); white-space: nowrap; overflow: hidden; }
+.f-row__sn { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .f-row__progress { display: flex; align-items: center; gap: 10px; }
 .f-row__pct { display: inline-flex; justify-content: flex-end; align-items: flex-start; width: 46px; font-size: 15px; transition: color var(--f-instant); }
 .f-row__pctUnit { font-size: 11px; line-height: 1.55; margin-left: 1px; opacity: .55; }
@@ -792,20 +799,28 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-row__fields { --at: .16; --dy: 10px; }
 .f-row__foot { --at: .26; --dy: 14px; }
 
-.f-row__props, .f-row__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
-.f-row__props { row-gap: 14px; }
-.f-row__propsSide { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 40px; min-width: 0; }
-.f-prop { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; }
+/* The properties stand on the fields' two columns: importance over the
+   first, the project over the second with the date at its end. The date
+   keeps its place whatever the project is called, and a name too long for
+   its room takes a second line rather than losing its end. */
+.f-row__props, .f-row__fields { display: grid; column-gap: 40px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.f-row__props { grid-template-columns: calc(50% - 4px) minmax(0, 1fr) 92px; column-gap: 24px; row-gap: 14px; }
+.f-prop { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .f-prop--progress { display: none; }
-.f-prop__cells { display: flex; align-items: center; gap: 10px; }
+/* A finger sets progress here: the cells share the whole measure (the
+   number stands at the end of the title), and the pointer's tip is off. */
+.f-prop__cells { width: 100%; }
+.f-prop__cells .f-cell { flex: 1; }
+.f-prop__cells .f-cells__tip { display: none; }
 .f-lab { font-size: 12px; line-height: 18px; color: var(--f-muted); }
 /* The controls' own padding hangs into the margin, so their words start
    on the label's line. */
 .f-prop .f-uradio { margin-left: -8px; }
 .f-prop .f-uradio > button { height: 32px; padding: 0 8px; }
-.f-prop__pick { max-width: calc(100% + 10px); margin-left: -10px; color: var(--f-text); }
-.f-prop__pick > .f-ellipsis { flex: 0 1 auto; }
-.f-date { position: relative; display: inline-flex; align-items: center; height: 32px; padding: 0 8px; margin-left: -8px; border-radius: 8px; font-size: 13px; color: var(--f-text); cursor: pointer; white-space: nowrap; }
+.f-prop__pick { max-width: calc(100% + 20px); margin-inline: -10px; height: auto; min-height: 32px; padding-block: 6px; line-height: 20px; text-align: left; white-space: normal; color: var(--f-text); }
+.f-prop__pick > :not(.f-prop__name) { flex: none; }
+.f-prop__name { min-width: 0; overflow-wrap: anywhere; }
+.f-date { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; margin-left: -8px; border-radius: 8px; font-size: 13px; color: var(--f-text); cursor: pointer; white-space: nowrap; }
 .f-date:hover, .f-date:focus-within { background: var(--f-psunken, var(--f-sunken)); }
 .f-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .f-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
@@ -836,10 +851,11 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-row__footMore { display: none; }
 .f-row__stamp { font-size: 12px; color: var(--f-muted); padding-right: 8px; }
 
-/* Too narrow for the importance options beside the project and the date:
-   they stack, and the fields keep their two columns. */
+/* Too narrow for the three side by side: importance takes a line, and the
+   project and the date stand on the fields' two columns. */
 @container flist (max-width: 720px) {
-  .f-row__props { grid-template-columns: minmax(0, 1fr); }
+  .f-row__props { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+  .f-prop--imp { grid-column: 1 / -1; }
 }
 /* Phone-sized: ring, title, the number; the cells and tools move into the fold. */
 @container flist (max-width: 560px) {
@@ -850,8 +866,11 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
   .f-row__pctOnly .f-row__pct { width: auto; font-size: 14px; }
   /* A phone needs the whole measure: the fold starts at the ring. */
   .f-row__detail { padding: 2px 6px 12px var(--f-hang); gap: 18px; }
-  .f-row__propsSide { gap: 14px 32px; }
-  .f-prop--progress { display: flex; flex-basis: 100%; }
+  /* The properties become lines, label and value on two columns, each a
+     finger tall and with the whole measure for its value. */
+  .f-row__props { display: flex; flex-direction: column; gap: 0; }
+  .f-prop, .f-prop--progress { display: grid; grid-template-columns: 72px minmax(0, 1fr); justify-items: start; align-items: center; gap: 0; min-height: 44px; }
+  :root:lang(en) .f-prop { grid-template-columns: 84px minmax(0, 1fr); }
   .f-row__fields { grid-template-columns: minmax(0, 1fr); row-gap: 12px; }
   .f-row__foot { margin: -4px -6px 0; }
   /* Copy waits in the ··· menu, so Move, the menu and Collapse keep one
@@ -861,6 +880,10 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
   .f-row__stamp { display: none; }
   .f-fld textarea { font-size: 16px; }
   .f-ttl-in { font-size: 16px; }
+}
+/* The four English levels need more than what the label leaves of a small phone. */
+@container flist (max-width: 340px) {
+  :root:lang(en) .f-prop--imp { grid-template-columns: minmax(0, 1fr); padding-top: 8px; }
 }
 
 /* =========================================================================
@@ -876,8 +899,14 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-prow__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .f-prow__line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .f-prow__name { flex: 0 1 auto; min-width: 0; font-family: var(--f-serif); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.f-prow__meta { flex: none; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--f-muted); white-space: nowrap; }
-.f-prow__meta .f-accent { display: inline-flex; align-items: center; gap: 5px; }
+/* The name is shown whole first; the counts take what is left of the line.
+   Laid right to left with "blocked" in front, so when both don't fit it is
+   the task count that wraps out of sight, never half a word. */
+.f-prow__meta { --need: 5.2em; flex: 1 1 0; min-width: 0; height: 18px; display: flex; flex-flow: row-reverse wrap; justify-content: flex-end; align-items: baseline; gap: 0 8px; overflow: hidden; font-size: 12px; line-height: 18px; color: var(--f-muted); white-space: nowrap; }
+.f-prow__meta .f-accent { --need: 4.4em; order: -1; display: inline-flex; align-items: baseline; gap: 5px; }
+.f-prow__meta .f-dot { align-self: center; }
+:root:lang(en) .f-prow__meta .f-accent { --need: 6.4em; }
+.f-prow__meta > :is(.f-accent, :only-child) { max-width: clamp(0px, (100% - var(--need)) * 999, 100%); overflow: hidden; }
 .f-prow__text .f-strip { width: 100%; max-width: 220px; justify-content: space-between; }
 .f-prow__pct { flex: none; display: inline-flex; font-size: 18px; line-height: 1; }
 .f-plist__new { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px 0 var(--f-hang); }
@@ -936,10 +965,17 @@ button.f-orow:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-ptasks__head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 10px 10px var(--f-hang); }
 /* Wraps when narrow (English labels, a slim detail column): the title keeps
    its room and the importance + create pair moves to a second line. */
-.f-newtask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 60px; margin-bottom: 4px; padding: 12px 10px 12px var(--f-hang); box-sizing: border-box; border-radius: 12px; background: var(--f-pplane, var(--f-plane)); }
+.f-newtask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 60px; margin-bottom: 4px; padding: 12px 10px 12px var(--f-hang); box-sizing: border-box; border-radius: 12px; background: var(--f-pplane, var(--f-plane)); }
 .f-newtask .f-uradio { margin-left: auto; }
+/* No room for one line: the words keep the first, how it is made takes the next. */
+@container (max-width: 600px) {
+  .f-newtask:has(.f-uradio) { padding-block: 10px; }
+  .f-newtask:has(.f-uradio) .f-in { flex-basis: calc(100% - 48px); }
+  .f-newtask .f-uradio { margin-left: 30px; }
+  .f-newtask .f-uradio + .f-ob { margin-left: auto; }
+}
 .f-newtask__icon { width: 30px; display: grid; place-items: center; color: var(--f-muted); }
-.f-newtask .f-in { flex: 1 1 220px; min-width: 0; font-size: 14.5px; }
+.f-newtask .f-in { flex: 1 1 110px; min-width: 0; font-size: 14.5px; text-overflow: ellipsis; }
 
 /* =========================================================================
    Calendar
@@ -975,7 +1011,10 @@ button.f-orow:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-microticks > span { width: 2px; transition: background-color var(--f-instant); }
 .f-microticks--tall { height: 12px; }
 .f-wcols { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.f-wcol { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 520px; padding: 14px 10px; box-sizing: border-box; border-radius: 12px; text-align: left; transition: background-color var(--f-instant); min-width: 0; container-type: inline-size; }
+.f-wcol { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 520px; padding: 14px 10px; box-sizing: border-box; border-radius: 12px; text-align: left; min-width: 0; container-type: inline-size; }
+.f-wcol, .f-wcol__ground { grid-row: 1; }
+.f-wcol__ground { z-index: -2; border-radius: 12px; pointer-events: none; transition: background-color var(--f-instant), transform var(--f-instant) var(--f-snap); }
+.f-wcol:active + .f-wcol__ground { transform: scale(.985); }
 @media (hover: hover) {
   .f-wcol:not([aria-pressed="true"]):hover .f-dcell__ring { opacity: .3; }
 }
@@ -1057,9 +1096,10 @@ button.f-orow:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-igroup__name { color: var(--f-phText, var(--f-text)); }
 .f-irow__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .f-irow__title { font-size: 14px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; padding-right: 4px; }
-.f-irow__note { display: none; font-size: 12.5px; line-height: 18px; color: var(--f-muted); }
+/* An empty note folds out while its idea is being edited, and back after. */
+.f-irow__note { height: 0; margin-top: -3px; font-size: 12.5px; line-height: 18px; color: var(--f-muted); opacity: 0; visibility: hidden; transition: height var(--f-fold) var(--f-ease), margin var(--f-fold) var(--f-ease), padding var(--f-fold) var(--f-ease), opacity var(--f-instant), visibility 0s linear var(--f-fold); }
 .f-irow__note::placeholder { color: var(--f-line2); }
-.f-irow.has-note .f-irow__note, .f-irow:focus-within .f-irow__note { display: block; }
+.f-irow.has-note .f-irow__note, .f-irow:focus-within .f-irow__note { height: 18px; margin-top: 0; opacity: 1; visibility: visible; transition-delay: 0s; }
 .f-irow__tools { position: absolute; right: -6px; top: 4px; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--f-surface); box-shadow: 0 0 0 1px var(--f-line); opacity: 0; transform: translateY(-2px); transition: opacity var(--f-instant), transform var(--f-quick) var(--f-out); pointer-events: none; }
 .f-irow:hover .f-irow__tools, .f-irow:focus-within .f-irow__tools { opacity: 1; transform: none; pointer-events: auto; }
 .f-irow__tools .f-tool { width: 28px; height: 28px; opacity: .7; border-radius: 8px; }
@@ -1111,7 +1151,7 @@ button.f-orow:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-sov__cancel { margin-right: -10px; }
 .f-sov--phone .f-sov__bar { padding: 0 calc(var(--f-hang) - 4px) 6px; row-gap: 2px; }
 /* What to look in and the order share a line; importance gets its own. */
-.f-sov--phone .f-sov__imp { order: 3; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
+.f-sov--phone .f-sov__imp { order: 3; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; padding-block: 6px; margin-block: -6px; }
 .f-sov--phone .f-sov__body { height: auto; flex: 1 1 auto; }
 .f-sov--phone .f-sov__list { padding: 6px 0 calc(24px + env(safe-area-inset-bottom)); }
 /* Results: two lines each, the pick under a gliding slab. */
@@ -1122,7 +1162,12 @@ button.f-orow:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-hit__title { font-size: 15px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .f-hit__meta { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--f-muted); white-space: nowrap; overflow: hidden; }
 .f-hit__pct { font-size: 13px; }
-.f-hit__inline { padding: 0 var(--f-hang) 14px; }
+.f-hit__inline { padding: 2px var(--f-hang) 14px; }
+/* A phone's opened result: the row and what unfolded under it on one plane. */
+.f-sov--phone .f-hitw { --f-hang: 6px; margin-inline: 8px; border-radius: 12px; transition: background-color var(--f-mid) var(--f-ease); }
+.f-sov--phone .f-hitw.is-open { background: var(--f-pplane, var(--f-plane)); }
+.f-sov--phone .f-hit[aria-expanded="true"] .f-hit__title { white-space: normal; }
+.f-sov--phone .f-pv__del { margin: 0 -6px 0 auto; width: 40px; height: 40px; }
 .f-hits__more { width: 100%; height: 44px; border-radius: 12px; font-size: 13px; color: var(--f-muted); }
 .f-hits__more:hover { color: var(--f-text); }
 .f-hits__none { padding: 18px 14px; font-size: 13px; color: var(--f-muted); }
@@ -1297,6 +1342,8 @@ html[data-skin="folio"] .passcode-overlay .passcode-cancel:hover:not(:disabled) 
   .f-ruler .f-tick { width: 2px; }
   .f-projects__layout, .f-calendar__layout { flex-direction: column; align-items: stretch; gap: 16px; }
   .f-projects__side { width: calc(100% + 2 * var(--f-hang)); margin-inline: calc(-1 * var(--f-hang)); }
+  /* Clear of the phone's top row. */
+  .f-projects__detail { scroll-margin-top: calc(76px + env(safe-area-inset-top)); }
   /* The picked day reads right under the grid; the period summary and the logs follow. */
   .f-calendar__main, .f-calendar__aside { display: contents; }
   .f-calendar__layout > * > * { order: 1; }
@@ -1320,7 +1367,7 @@ html[data-skin="folio"] .passcode-overlay .passcode-cancel:hover:not(:disabled) 
   .f-month__grid, .f-month__head { gap: 3px; }
   .f-dcell { border-radius: 8px; }
   .f-wcols { gap: 3px; }
-  .f-wcol { border-radius: 8px; }
+  .f-wcol, .f-wcol__ground { border-radius: 8px; }
   .f-wcols { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .f-wcol { min-height: 260px; padding: 10px 5px; gap: 6px; }
   .f-wcol__v { font-size: min(19px, 38cqi); }
@@ -1341,9 +1388,19 @@ html[data-skin="folio"] .passcode-overlay .passcode-cancel:hover:not(:disabled) 
   .f-pal__card { height: 52px; }
   .f-pal__bar > span { width: 15px; }
   .f-iboard { grid-template-columns: minmax(0, 1fr); }
-  .f-irow__tools { opacity: 1; transform: none; pointer-events: auto; position: static; grid-column: 2; justify-self: start; margin-top: 4px; display: none; }
-  .f-irow:focus-within .f-irow__tools { display: flex; }
+  .f-irow { row-gap: 0; }
+  .f-irow__tools { transform: none; pointer-events: auto; position: static; grid-column: 2; justify-self: start; height: 0; visibility: hidden; transition: height var(--f-fold) var(--f-ease), margin var(--f-fold) var(--f-ease), opacity var(--f-instant), visibility 0s linear var(--f-fold); }
+  .f-irow:focus-within .f-irow__tools { height: 32px; margin-top: 12px; visibility: visible; transition-delay: 0s; }
   .f-irow__title, .f-irow__note, .f-igroup__add .f-in, .f-igroup__name, .f-plist__new .f-in { font-size: 16px; }
+  /* A finger needs more than a line of text to land on: these reach out into
+     the space around them without moving anything. */
+  .f-igroup__name { height: 44px; }
+  .f-irow__title { padding-block: 10px; margin-block: -10px; }
+  .f-irow__note { position: relative; line-height: 22px; }
+  .f-irow.has-note .f-irow__note, .f-irow:focus-within .f-irow__note { height: 35px; padding-block: 3px 10px; margin-block: -3px -10px; }
+  .f-arch__toggle { height: 44px; }
+  .f-ring { position: relative; }
+  .f-ring::after { content: ""; position: absolute; inset: -7px; }
   .f-toast { left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
 
@@ -1376,9 +1433,8 @@ html[data-skin="folio"] { --f-ph: var(--f-h-slate); --f-phi: var(--f-hi-slate); 
 .f-eyebrow { color: color-mix(in srgb, color-mix(in srgb, var(--f-ph) 70%, var(--f-text)) calc(var(--f-chroma) * 100%), var(--f-muted)); }
 .f-seg > button[aria-checked="true"] { color: var(--f-phText, var(--f-text)); }
 .f-uradio__bar { background: color-mix(in srgb, var(--f-ph) calc(var(--f-chroma) * 100%), var(--f-ink)); }
-.f-glide__blob { background: color-mix(in srgb, color-mix(in srgb, var(--f-ph) 13%, var(--f-bg)) calc(var(--f-chroma) * 100%), var(--f-sel)); }
-.f-glide__glow { background: color-mix(in srgb, var(--f-ph) calc(var(--f-chroma) * 100%), var(--f-ink)); }
-.f-glide--ring .f-glide__blob { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--f-ph) calc(var(--f-chroma) * 100%), var(--f-ink)); }
+.f-glide { background: color-mix(in srgb, color-mix(in srgb, var(--f-ph) 13%, var(--f-bg)) calc(var(--f-chroma) * 100%), var(--f-sel)); }
+.f-glide--day { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--f-ph) calc(var(--f-chroma) * 100%), var(--f-ink)); }
 html[data-skin="folio"] .f-page ::selection { background: color-mix(in srgb, color-mix(in srgb, var(--f-ph) 26%, var(--f-surface)) calc(var(--f-chroma) * 100%), var(--f-hl)); }
 /* Search hits are marked like a highlighter: amber, whatever the page. */
 .f-hl { background: color-mix(in srgb, color-mix(in srgb, var(--f-h-amber) 32%, var(--f-surface)) calc(var(--f-chroma) * 100%), var(--f-hl)); }

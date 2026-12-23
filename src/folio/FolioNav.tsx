@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { ElasticBox } from "../lib/elastic";
 import type { TabId } from "../state/appStore";
 import { PAGE_HUES } from "./hue";
 import { Odometer } from "./Odometer";
@@ -205,74 +206,6 @@ const DRAW: Record<TabId, Draw> = {
   }
 };
 
-/* ---------- the pill: two ends, two springs ----------
- * The leading end (k 420, c 33.6) runs ahead; the trailing end (k 350,
- * c 30) follows 40 ms later, so the pill stretches toward the new tab
- * (about 2.6 times its length across four tabs, and thinner for it),
- * overshoots by some 2px, squashes and settles in about 0.45 s. A new pick
- * mid-slide springs on from wherever the two ends are. */
-
-interface Spring {
-  x: number;
-  v: number;
-}
-
-class Pill {
-  f: Spring = { x: 0, v: 0 };
-  b: Spring = { x: 0, v: 0 };
-  target = 0;
-  bTarget = 0;
-  lag = 0;
-  dir = 1;
-  el: HTMLElement | null = null;
-  constructor(public pitch: number, public L: number, public T: number) {}
-  place(i: number) {
-    this.f.x = this.b.x = this.target = this.bTarget = i * this.pitch;
-    this.f.v = this.b.v = 0;
-    this.paint();
-  }
-  go(i: number) {
-    const t = i * this.pitch;
-    this.dir = t >= this.f.x ? 1 : -1;
-    this.target = t;
-    this.lag = 0.04;
-  }
-  step(h: number) {
-    if (this.lag > 0) this.lag -= h;
-    else this.bTarget = this.target;
-    this.f.v += (420 * (this.target - this.f.x) - 33.6 * this.f.v) * h;
-    this.f.x += this.f.v * h;
-    this.b.v += (350 * (this.bTarget - this.b.x) - 30 * this.b.v) * h;
-    this.b.x += this.b.v * h;
-  }
-  resting() {
-    return Math.abs(this.target - this.f.x) < 0.05 && Math.abs(this.target - this.b.x) < 0.05 && Math.abs(this.f.v) < 0.5 && Math.abs(this.b.v) < 0.5;
-  }
-  paint() {
-    const el = this.el;
-    if (!el) return;
-    let lo: number;
-    let hi: number;
-    if (this.dir > 0) {
-      lo = this.b.x;
-      hi = this.f.x + this.L;
-    } else {
-      lo = this.f.x;
-      hi = this.b.x + this.L;
-    }
-    let len = hi - lo;
-    if (len < this.L * 0.8) {
-      const c = (lo + hi) / 2;
-      len = this.L * 0.8;
-      lo = c - len / 2;
-    }
-    const th = this.T * Math.min(1.04, Math.max(0.8, Math.pow(this.L / len, 0.2)));
-    el.style.transform = `translate(${((this.T - th) / 2).toFixed(2)}px, ${lo.toFixed(2)}px)`;
-    el.style.height = `${len.toFixed(2)}px`;
-    el.style.width = `${th.toFixed(2)}px`;
-  }
-}
-
 interface IconState {
   id: TabId;
   el: HTMLCanvasElement | null;
@@ -303,12 +236,25 @@ export function FolioNav({
   const itemH = variant === "side" ? 44 : 48;
   const pillRef = useRef<HTMLSpanElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
-  const engine = useRef<{ pill: Pill; icons: Map<TabId, IconState>; raf: number; busy: number; last: number } | null>(null);
+  const engine = useRef<{ pill: ElasticBox; icons: Map<TabId, IconState>; raf: number; busy: number; last: number } | null>(null);
   if (!engine.current) {
-    engine.current = { pill: new Pill(itemH + 4, itemH, 0), icons: new Map(), raf: 0, busy: 0, last: 0 };
+    engine.current = { pill: new ElasticBox(), icons: new Map(), raf: 0, busy: 0, last: 0 };
   }
   const eng = engine.current;
   const index = Math.max(0, NAV_TABS.indexOf(current));
+
+  // The pill under the current tab (lib/elastic): items are 4px apart.
+  const spot = () => ({ left: 0, top: index * (itemH + 4), width: navRef.current?.clientWidth ?? 0, height: itemH });
+  const spotRef = useRef(spot);
+  spotRef.current = spot;
+  function paintPill() {
+    const el = pillRef.current;
+    if (!el) return;
+    const r = eng.pill.rect();
+    el.style.transform = `translate(${r.left.toFixed(2)}px, ${r.top.toFixed(2)}px)`;
+    el.style.width = `${r.width.toFixed(2)}px`;
+    el.style.height = `${r.height.toFixed(2)}px`;
+  }
 
   function paintIcon(r: IconState) {
     const el = r.el;
@@ -342,16 +288,8 @@ export function FolioNav({
     const frame = (now: number) => {
       const real = Math.min(1 / 30, (now - eng.last) / 1000);
       eng.last = now;
-      const steps = Math.max(1, Math.ceil(real / 0.004));
-      const h = real / steps;
-      let moving = now < eng.busy;
-      const pl = eng.pill;
-      for (let s = 0; s < steps; s++) pl.step(h);
-      if (pl.resting()) {
-        pl.f.x = pl.b.x = pl.target;
-        pl.f.v = pl.b.v = 0;
-      } else moving = true;
-      pl.paint();
+      let moving = eng.pill.advance(real) || now < eng.busy;
+      paintPill();
       eng.icons.forEach((r) => {
         r.hover += (r.hT - r.hover) * (1 - Math.exp(-real * 16));
         r.aV += (170 * (r.aT - r.act) - 19 * r.aV) * real;
@@ -382,15 +320,12 @@ export function FolioNav({
   // changes spring it there.
   const placed = useRef(false);
   useLayoutEffect(() => {
-    eng.pill.el = pillRef.current;
-    eng.pill.T = navRef.current?.clientWidth ?? eng.pill.T;
-    if (!placed.current) {
+    if (!placed.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       placed.current = true;
-      eng.pill.place(index);
-    } else if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      eng.pill.place(index);
+      eng.pill.place(spot());
+      paintPill();
     } else {
-      eng.pill.go(index);
+      eng.pill.go(spot());
     }
     NAV_TABS.forEach((id) => {
       icon(id).aT = id === current ? 1 : 0;
@@ -403,9 +338,12 @@ export function FolioNav({
   useEffect(() => {
     const nav = navRef.current;
     if (!nav || typeof ResizeObserver === "undefined") return;
+    let width = nav.clientWidth;
     const ro = new ResizeObserver(() => {
-      eng.pill.T = nav.clientWidth;
-      eng.pill.paint();
+      if (nav.clientWidth === width) return;
+      width = nav.clientWidth;
+      eng.pill.place(spotRef.current());
+      paintPill();
     });
     ro.observe(nav);
     return () => ro.disconnect();
@@ -443,7 +381,7 @@ export function FolioNav({
       aria-label={f.appName}
       style={{ "--f-ph": `var(--f-h-${PAGE_HUES[current as keyof typeof PAGE_HUES] ?? "slate"})` } as CSSProperties}
     >
-      <span ref={pillRef} className="f-nav__pill" aria-hidden="true" style={{ height: itemH }} />
+      <span ref={pillRef} className="f-nav__pill" aria-hidden="true" />
       {NAV_TABS.map((id, i) => {
         const r = icon(id);
         const on = id === current;

@@ -204,13 +204,14 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] .f-today__arrows .f-ib { color: var(--f-text); }
 [data-palette="glass"] .f-today__now { padding: 0 8px; font-size: 14px; font-weight: 600; }
 [data-palette="glass"] .f-seg { border-radius: 999px; }
-[data-palette="glass"] .f-seg__thumb { border-radius: 999px; background: var(--g-thumb); box-shadow: 0 1px 2px rgb(40 40 80 / .1), 0 2px 8px rgb(40 40 80 / .06); }
+/* The calmer spring: a livelier one would carry the thumb out past its track. */
+[data-palette="glass"] .f-seg__thumb { border-radius: 999px; transition-timing-function: var(--g-spring); background: var(--g-thumb); box-shadow: 0 1px 2px rgb(40 40 80 / .1), 0 2px 8px rgb(40 40 80 / .06); }
 [data-palette="glass"] .f-seg > button { height: 32px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 500; }
 [data-palette="glass"] .f-seg > button[aria-checked="true"] { color: var(--f-text); font-weight: 600; }
 /* The underline under a picked option becomes the pill behind it; it travels the same way. */
 [data-palette="glass"] .f-uradio { isolation: isolate; }
-[data-palette="glass"] .f-uradio__bar { z-index: -1; height: 100%; background: none; }
-[data-palette="glass"] .f-uradio__bar::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: var(--w, 100%); border-radius: 999px; background: color-mix(in srgb, var(--f-ph) 18%, transparent); transform: translateX(-50%); transition: width 460ms cubic-bezier(.3, 1.25, .5, 1); }
+[data-palette="glass"] .f-uradio__bar { z-index: -1; height: 100%; background: none; transition-timing-function: var(--g-spring); }
+[data-palette="glass"] .f-uradio__bar::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: var(--w, 100%); border-radius: 999px; background: color-mix(in srgb, var(--f-ph) 18%, transparent); transform: translateX(-50%); transition: width 460ms var(--g-spring); }
 [data-palette="glass"] .f-uradio > button { height: 34px; padding: 0 12px; border-radius: 999px; }
 [data-palette="glass"] .f-prop .f-uradio { margin-left: -12px; }
 [data-palette="glass"] .f-prop .f-uradio > button { height: 34px; padding: 0 12px; }
@@ -295,6 +296,9 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] .f-group__head { padding: 20px var(--f-hang) 8px; font-size: 13.5px; }
 [data-palette="glass"] .f-group__label { font-size: 15px; }
 [data-palette="glass"] :is(.f-tgroup .f-list, .f-group__rows, .f-otable) { border-radius: 24px; background: var(--f-surface); overflow: hidden; overflow: clip; }
+/* Holds the open row's own margins, so its plane keeps 8px of the card on
+   every side: clipping alone lets the first and last row's margin out. */
+[data-palette="glass"] .f-group__rows { display: flow-root; }
 
 /* A row fills its card edge to edge. Its hairline and, when it opens, its
    plane are drawn inside it, so the words stay on their column. Both are
@@ -305,7 +309,7 @@ html[data-palette="glass"][data-theme="dark"] {
   position: absolute;
   z-index: -1;
   inset: 0 8px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--f-bg);
   opacity: clamp(0, calc(var(--disclose) * 1.6), 1);
 }
@@ -335,13 +339,20 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] :is(.f-lab, .f-fld__label) { font-size: 13px; }
 [data-palette="glass"] .f-fld textarea { font-size: 15px; }
 [data-palette="glass"] .f-fld__ul { height: 2px; border-radius: 1px; }
-[data-palette="glass"] .f-prop__pick { margin-left: -12px; }
-[data-palette="glass"] .f-date { height: 34px; padding: 0 12px; margin-left: -12px; font-size: 13.5px; }
+[data-palette="glass"] .f-prop__pick { max-width: calc(100% + 24px); margin-inline: -12px; height: auto; min-height: 34px; padding-block: 7px; border-radius: 17px; font-size: 14px; }
+[data-palette="glass"] .f-date { height: 34px; padding: 0 12px; margin-left: -12px; font-size: 14px; }
 @container flist (max-width: 560px) {
   [data-palette="glass"] .f-row__main { padding-right: var(--f-hang); }
   [data-palette="glass"] .f-row::after { left: calc(var(--f-hang) + 42px); }
-  [data-palette="glass"] .f-row__detail { padding: 2px 18px 14px var(--f-hang); }
+  /* The plane gives the words more air here, and they start under the ring's own edge. */
+  [data-palette="glass"] .f-row { margin-block: calc(var(--disclose) * 6px); }
+  [data-palette="glass"] .f-row::before { inset: 0 6px; }
+  [data-palette="glass"] .f-row__detail { padding: 2px 18px 12px calc(var(--f-hang) + 4px); }
+  [data-palette="glass"] .f-row__foot { gap: 2px; margin-inline: -12px -8px; }
+  :root:lang(en)[data-palette="glass"] .f-prop .f-uradio { margin-left: -9px; }
+  :root:lang(en)[data-palette="glass"] .f-prop .f-uradio > button { padding: 0 9px; }
   [data-palette="glass"] .f-fld textarea { font-size: 16px; }
+  [data-palette="glass"] :is(.f-prop__pick, .f-date) { font-size: 15px; }
 }
 
 /* ---------- Projects ---------- */
@@ -353,8 +364,7 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] .f-prow__name { letter-spacing: -.01em; }
 [data-palette="glass"] .f-prow__meta { font-size: 13px; }
 [data-palette="glass"] .f-prow__pct { font-size: 17px; font-weight: 600; }
-[data-palette="glass"] .f-glide__blob { border-radius: 18px; background: color-mix(in srgb, var(--f-ph) 14%, var(--f-surface)); }
-[data-palette="glass"] .f-glide--ring .f-glide__blob { border-radius: 14px; background: transparent; box-shadow: inset 0 0 0 2px var(--f-ph); }
+[data-palette="glass"] .f-glide { border-radius: 18px; background: color-mix(in srgb, var(--f-ph) 14%, var(--f-surface)); }
 [data-palette="glass"] .f-plist__new .f-in { font-size: 15px; }
 [data-palette="glass"] .f-arch__toggle { border-radius: 999px; font-size: 14px; }
 [data-palette="glass"] .f-pdetail__name { font-size: 26px; letter-spacing: -.02em; }
@@ -392,9 +402,12 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] .f-dcell__d { min-width: 0; height: 24px; margin-left: 0; }
 [data-palette="glass"] .f-dcell__d.is-today { min-width: 26px; height: 26px; margin: 0 -4px 0 -5px; border-radius: 999px; }
 [data-palette="glass"] :is(.f-dcell__v, .f-month__legend) { font-size: 13px; }
-[data-palette="glass"] .f-dcell__ring { box-shadow: inset 0 0 0 2px var(--f-ph); }
-[data-palette="glass"] .f-wcol { border-radius: 20px; }
-[data-palette="glass"] .f-wcols .f-glide__blob { border-radius: 20px; }
+/* The chosen day is a tint of the page's hue under its words, like the
+   chosen project and the nav's pill; a day under the pointer greys a little. */
+[data-palette="glass"] .f-glide--day { z-index: -1; border-radius: 14px; background: color-mix(in srgb, var(--f-ph) 16%, var(--f-surface)); box-shadow: none; }
+[data-palette="glass"] .f-dcell__ring { box-shadow: none; background: color-mix(in srgb, var(--f-text) 14%, transparent); }
+[data-palette="glass"] :is(.f-wcol, .f-wcol__ground) { border-radius: 20px; }
+[data-palette="glass"] .f-wcols .f-glide { border-radius: 20px; }
 [data-palette="glass"] .f-wcol__v { font-weight: 700; letter-spacing: -.03em; }
 [data-palette="glass"] .f-wcol__task { font-size: 13px; }
 [data-palette="glass"] .f-microticks > span { border-radius: 1px; }
@@ -466,9 +479,8 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] .f-sov--phone .f-sov__cancel { margin-right: 0; }
 [data-palette="glass"] .f-sov--phone .f-sov__bar { padding: 0 16px 10px; box-shadow: none; }
 [data-palette="glass"] .f-sov--phone .f-sov__list { padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
-[data-palette="glass"] .f-sov--phone .f-hits { border-radius: 22px; background: var(--f-surface); overflow: hidden; overflow: clip; }
-[data-palette="glass"] .f-sov--phone .f-hit { border-radius: 0; }
-[data-palette="glass"] .f-sov--phone .f-hit__inline { padding: 0 var(--f-hang) 16px; }
+[data-palette="glass"] .f-sov--phone .f-hits { padding-block: 6px; border-radius: 22px; background: var(--f-surface); overflow: hidden; overflow: clip; }
+[data-palette="glass"] .f-sov--phone .f-hitw { --f-hang: 14px; margin-inline: 6px; border-radius: 16px; }
 
 /* ---------- Settings ---------- */
 
@@ -489,7 +501,7 @@ html[data-palette="glass"] .f-page.f-settings { max-width: 860px; }
 [data-palette="glass"] .f-pal__label { font-size: 15.5px; font-weight: 500; }
 [data-palette="glass"] .f-pal__item { border-radius: 18px; }
 [data-palette="glass"] .f-pal__pic { border-radius: 12px; }
-[data-palette="glass"] .f-pal__name { padding: 0 2px; font-size: 14px; }
+[data-palette="glass"] .f-pal__name { padding: 0 6px 2px; font-size: 14px; }
 [data-palette="glass"] .f-countdown__ticks > span { border-radius: 1px; }
 html[data-palette="glass"] .f-legacy :is(.primary-button, .secondary-button, .ghost-button, .file-picker) { padding: 0 18px; border-radius: 999px; font-weight: 500; }
 /* Fields are surfaces too: a fill, no outline. */
@@ -557,9 +569,9 @@ html[data-palette="glass"] .passcode-overlay .passcode-cancel { border-radius: 9
   [data-palette="glass"] .f-newtask { padding: 8px 8px 8px var(--f-hang); }
   [data-palette="glass"] :is(.f-month, .f-year) { padding: 12px 10px 14px; border-radius: 26px; }
   [data-palette="glass"] .f-month__legend { margin: 12px 8px 0; }
-  [data-palette="glass"] :is(.f-dcell, .f-glide--ring .f-glide__blob) { border-radius: 12px; }
+  [data-palette="glass"] :is(.f-dcell, .f-glide--day) { border-radius: 12px; }
   [data-palette="glass"] .f-dcell__v { font-size: 11px; }
-  [data-palette="glass"] :is(.f-wcol, .f-wcols .f-glide__blob) { border-radius: 14px; }
+  [data-palette="glass"] :is(.f-wcol, .f-wcol__ground, .f-wcols .f-glide) { border-radius: 14px; }
   [data-palette="glass"] .f-wcol__task { font-size: 11px; }
   [data-palette="glass"] :is(.f-yday > span, .f-yday.has-day::before) { border-radius: 1px; }
   [data-palette="glass"] .f-yday.has-day::before { width: 2px; margin-left: -1px; }
@@ -568,16 +580,11 @@ html[data-palette="glass"] .passcode-overlay .passcode-cancel { border-radius: 9
   [data-palette="glass"] .f-dcell__d.is-today { min-width: 24px; height: 24px; }
   /* A phone's week column is 48px wide: today's dot has to stay clear of the ring around it. */
   [data-palette="glass"] .f-wcol .f-dcell__d.is-today { min-width: 22px; height: 22px; margin: 0 -1px 0 -2px; font-size: 12px; }
-  /* In the opened row the four cells are each a finger wide; the preview tip is a pointer's. */
   /* English runs longer: both switchers, and the week beside its arrows, still fit one line. */
   html:lang(en)[data-palette="glass"] .f-calendar .f-date-title { font-size: 29px; }
   html:lang(en)[data-palette="glass"] .f-calendar__segs { gap: 6px; }
   html:lang(en)[data-palette="glass"] .f-calendar__segs .f-seg > button { padding-inline: 7px; font-size: 13px; }
-  [data-palette="glass"] .f-prop__cells .f-cell { width: 46px; }
-  [data-palette="glass"] .f-prop__cells .f-cells__tip { display: none; }
-  /* The open row's plane starts right at the words here, so the pill can't hang outside it. */
-  [data-palette="glass"] .f-prop .f-uradio { margin-left: -4px; }
-  [data-palette="glass"] :is(.f-irow__title, .f-igroup__add .f-in, .f-plist__new .f-in, .f-newtask .f-in) { font-size: 16px; }
+  [data-palette="glass"] :is(.f-irow__title, .f-irow__note, .f-igroup__add .f-in, .f-plist__new .f-in, .f-newtask .f-in) { font-size: 16px; }
   [data-palette="glass"] .f-irow__tools { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; padding: 0; }
 }
 

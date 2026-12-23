@@ -171,7 +171,7 @@ function TaskRowImpl({
   const lookup = useProjectLookup(ctx.projects, ctx.marks);
   const project = lookup(task.project_id);
   const { drafts, set, commit } = useTaskDrafts(task, ctx.onUpdate, leaving);
-  const titleRef = useRef<HTMLInputElement | null>(null);
+  const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const projRef = useRef<HTMLButtonElement | null>(null);
   const elRef = useRef<HTMLDivElement | null>(null);
@@ -201,7 +201,34 @@ function TaskRowImpl({
     selfClose.current = false;
     return self;
   });
+  // The whole title's height, for the row to unroll it to (.f-row__ttl).
+  // Written ahead of the disclosure, which measures where the row will land.
+  useLayoutEffect(() => {
+    const field = titleRef.current;
+    if (!expanded || !field) return;
+    const fit = () => {
+      field.style.height = "0px";
+      const h = field.scrollHeight;
+      field.style.height = `${h}px`;
+      elRef.current?.style.setProperty("--h", `${h}px`);
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    let width = field.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      fit();
+    });
+    ro.observe(field);
+    return () => ro.disconnect();
+  }, [expanded, drafts.title]);
   const disclosure = useSpringDisclosure(expanded, { block: elRef, panel: panelRef, fold: snipRef }, { followShut });
+  // A title is shown whole while the row is open: it stays wrapped until the
+  // row has shut, so its lines roll back up.
+  const unrolled = useRef(false);
+  if (expanded) unrolled.current = true;
+  else if (!disclosure.mounted) unrolled.current = false;
   function warmDetail(event: ReactPointerEvent<HTMLElement>) {
     if (event.isPrimary && event.button === 0) disclosure.warm();
   }
@@ -244,7 +271,7 @@ function TaskRowImpl({
     const tag = target.tagName;
     const k = event.key;
     if (tag === "INPUT" || tag === "TEXTAREA") {
-      if (k === "Enter" && !event.nativeEvent.isComposing && (tag === "INPUT" || event.metaKey || event.ctrlKey)) {
+      if (k === "Enter" && !event.nativeEvent.isComposing && (tag === "INPUT" || target === titleRef.current || event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         (target as HTMLInputElement).blur();
         elRef.current?.focus({ preventScroll: true });
@@ -364,16 +391,20 @@ function TaskRowImpl({
         <div className="f-row__title">
           {expanded ? (
             <div className="f-row__titleOpen">
-              <input
-                ref={titleRef}
-                className="f-ttl-in"
-                style={{ color: titleColor }}
-                value={drafts.title}
-                placeholder={f.row.placeholder}
-                aria-label={f.row.titleAria}
-                onChange={(event) => set("title", event.target.value)}
-                onBlur={commit}
-              />
+              <div className="f-row__ttl">
+                <textarea
+                  ref={titleRef}
+                  className="f-ttl-in"
+                  rows={1}
+                  style={{ color: titleColor }}
+                  value={drafts.title}
+                  placeholder={f.row.placeholder}
+                  aria-label={f.row.titleAria}
+                  // One line of words, however many lines it takes to show them.
+                  onChange={(event) => set("title", event.target.value.replace(/\s*\n\s*/g, " "))}
+                  onBlur={commit}
+                />
+              </div>
               {meta}
             </div>
           ) : (
@@ -386,13 +417,15 @@ function TaskRowImpl({
               onPointerCancel={disclosure.cool}
               onClick={() => onToggleExpand(task)}
             >
-              <span className="f-row__titleText" style={{ color: titleColor, transitionDelay: `${strikeDelay}ms` }}>
-                {titleText}
-                <span
-                  className="f-row__strike"
-                  aria-hidden="true"
-                  style={{ transform: `scaleX(${done ? 1 : 0})`, transformOrigin: done ? "left" : "right", transitionDelay: `${strikeDelay}ms` }}
-                />
+              <span className={unrolled.current ? "f-row__ttl" : "f-row__ttlShut"}>
+                <span className="f-row__titleText" style={{ color: titleColor, transitionDelay: `${strikeDelay}ms` }}>
+                  {titleText}
+                  <span
+                    className="f-row__strike"
+                    aria-hidden="true"
+                    style={{ transform: `scaleX(${done ? 1 : 0})`, transformOrigin: done ? "left" : "right", transitionDelay: `${strikeDelay}ms` }}
+                  />
+                </span>
               </span>
               {meta}
             </button>
@@ -449,7 +482,13 @@ function TaskRowImpl({
         <div ref={panelRef} id={detailId} className="f-row__more">
           <div className="f-row__detail">
             <div className="f-row__props f-row__part">
-              <div className="f-prop">
+              <div className="f-prop f-prop--progress">
+                <span className="f-lab">{f.row.progress}</span>
+                <div className="f-prop__cells">
+                  <Cells pct={pct} change={change} onPick={setProgress} />
+                </div>
+              </div>
+              <div className="f-prop f-prop--imp">
                 <span className="f-lab">{f.row.importance}</span>
                 <UnderlineRadio
                   ariaLabel={f.row.importance}
@@ -459,43 +498,35 @@ function TaskRowImpl({
                   options={([1, 2, 3, 4] as TaskImportance[]).map((i) => ({ id: i, label: f.imp[i] }))}
                 />
               </div>
-              <div className="f-row__propsSide">
-                <div className="f-prop">
-                  <span className="f-lab">{f.row.project}</span>
-                  <button
-                    ref={projRef}
-                    type="button"
-                    className="f-btn f-tb f-prop__pick"
-                    aria-haspopup="menu"
-                    aria-expanded={menuOpen && menuKind === "project"}
-                    onClick={() => (menuOpen && menuKind === "project" ? onMenu(null) : onMenu(task, "project", projRef.current))}
-                  >
-                    <Mark kind={project.mark} />
-                    <span className="f-ellipsis">{project.name}</span>
-                    <Icon name="down" size={13} stroke={2} className="f-muted" />
-                  </button>
-                </div>
-                <div className="f-prop">
-                  <span className="f-lab">{f.row.date}</span>
-                  <label className="f-date">
-                    <span>{dayLabel}</span>
-                    <input
-                      type="date"
-                      value={taskDay(task)}
-                      aria-label={f.row.date}
-                      onChange={(event) => {
-                        if (event.target.value && event.target.value !== taskDay(task)) ctx.onUpdate(task, { start_date: event.target.value });
-                      }}
-                    />
-                  </label>
-                </div>
-                <div className="f-prop f-prop--progress">
-                  <span className="f-lab">{f.row.progress}</span>
-                  <div className="f-prop__cells">
-                    <Cells pct={pct} change={change} onPick={setProgress} />
-                    {pctNumber}
-                  </div>
-                </div>
+              <div className="f-prop">
+                <span className="f-lab">{f.row.project}</span>
+                <button
+                  ref={projRef}
+                  type="button"
+                  className="f-btn f-tb f-prop__pick"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen && menuKind === "project"}
+                  onClick={() => (menuOpen && menuKind === "project" ? onMenu(null) : onMenu(task, "project", projRef.current))}
+                >
+                  <Mark kind={project.mark} />
+                  <span className="f-prop__name">{project.name}</span>
+                  <Icon name="down" size={13} stroke={2} className="f-muted" />
+                </button>
+              </div>
+              <div className="f-prop">
+                <span className="f-lab">{f.row.date}</span>
+                <label className="f-date">
+                  <span>{dayLabel}</span>
+                  <Icon name="down" size={13} stroke={2} className="f-muted" />
+                  <input
+                    type="date"
+                    value={taskDay(task)}
+                    aria-label={f.row.date}
+                    onChange={(event) => {
+                      if (event.target.value && event.target.value !== taskDay(task)) ctx.onUpdate(task, { start_date: event.target.value });
+                    }}
+                  />
+                </label>
               </div>
             </div>
 

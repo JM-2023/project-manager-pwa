@@ -111,6 +111,9 @@ export function Menu({
   const [pos, setPos] = useState<{ x: number; y: number; up: boolean } | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // An item can change its words while the menu is open (Delete → Confirm
+  // Delete, with what goes along): the menu may widen, so it is placed again.
+  const words = items.map((item) => `${item.label} ${item.hint ?? ""}`).join("|");
 
   useLayoutEffect(() => {
     function place() {
@@ -134,7 +137,7 @@ export function Menu({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [anchor, align, width, items.length]);
+  }, [anchor, align, width, words]);
 
   useEffect(() => {
     menuRef.current?.focus({ preventScroll: true });
@@ -195,7 +198,7 @@ export function Menu({
       {items.map((item, index) => {
         const delay = n++ * 18;
         return (
-          <div key={`${index}-${item.label}`}>
+          <div key={index}>
             {item.separatorBefore ? <div className="f-menu__sep" /> : null}
             <button
               type="button"
@@ -362,9 +365,12 @@ export function UnderlineRadio<T extends string | number>({
 /* ---------- a fold that springs open/closed via grid rows ---------- */
 
 export function Fold({ open, children, className }: { open: boolean; children: ReactNode; className?: string }) {
+  // What it held stays in it while it shuts: emptied at once, it would snap.
+  const held = useRef(children);
+  if (open || children) held.current = children;
   return (
     <div className={`f-fold${className ? ` ${className}` : ""}`} style={{ gridTemplateRows: open ? "1fr" : "0fr" }} aria-hidden={open ? undefined : true}>
-      <div style={{ visibility: open ? "visible" : "hidden", transition: `visibility 0s linear ${open ? 0 : 380}ms` }}>{children}</div>
+      <div style={{ visibility: open ? "visible" : "hidden", transition: `visibility 0s linear ${open ? 0 : 380}ms` }}>{held.current}</div>
     </div>
   );
 }

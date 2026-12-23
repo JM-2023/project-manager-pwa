@@ -27,6 +27,7 @@ import { boxOf, useSelectionGlide } from "./useSelectionGlide";
 import { GroupedTaskList, useRowController, type TaskGroup } from "./TaskList";
 import { copyInput, shiftedDay } from "./taskOps";
 import type { RowContext } from "./TaskRow";
+import { taskVerdict, Verdict, type VerdictText } from "./Verdict";
 
 interface Sum {
   n: number;
@@ -320,6 +321,16 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
   const rulerHover = hovChunk >= 0 ? contrib[hovChunk].id : null;
   const mixTotal = sum.mix.reduce((a, b) => a + b, 0);
 
+  // The overview in words: whose project is stuck, else which one moved last.
+  const overviewVerdict = (): VerdictText | null => {
+    const v = f.verdict;
+    const stuck = projects.filter((p) => (byProject.get(p.id) ?? []).some((task) => getTaskProgress(task) < 100 && worklogBlocker(task)));
+    if (stuck.length) return { before: v.open, name: stuck[0].name, after: v.stuckProjects(stuck.length) };
+    const lastOf = (p: Project) => sumOf(byProject.get(p.id) ?? []).last ?? "";
+    const latest = projects.filter(lastOf).sort((a, b) => lastOf(b).localeCompare(lastOf(a)))[0];
+    return latest ? { before: v.moving, name: latest.name, after: v.close } : null;
+  };
+
   return (
     <main className="page-content f-page f-projects">
       <header className="f-head">
@@ -539,6 +550,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                 </div>
               </div>
               <div className="f-psum__stats">
+                <Verdict text={single ? taskVerdict(selTasks, f, f.untitled) : overviewVerdict()} />
                 {[sum.n, sum.done, sum.out, sum.blk].map((v, i) => (
                   <div key={i} className="f-psum__stat">
                     <span className="f-small f-muted">{f.projects.stats[i]}</span>

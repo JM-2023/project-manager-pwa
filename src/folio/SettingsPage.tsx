@@ -1,5 +1,5 @@
 import { Copy, Eraser } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BackupControls } from "../components/BackupControls";
 import { ChangePasscode } from "../components/ChangePasscode";
 import { ExportButton } from "../components/ExportButton";
@@ -7,7 +7,7 @@ import { ImportWizard } from "../components/ImportWizard";
 import { SyncDiagnostics } from "../components/SyncDiagnostics";
 import { useI18n, type Language } from "../lib/i18n";
 import { setMotionPreference, useMotionPreference, type MotionPreference } from "../lib/motionPref";
-import { recolorPage, setFolioPalette, useFolioPalette } from "../lib/skin";
+import { recolorPage, setFolioPalette, useFolioPalette, useRootDark } from "../lib/skin";
 import { useTheme, type ThemePreference } from "../lib/theme";
 import { usePresence } from "../lib/usePresence";
 import type { ImportResponse, ImportRow, MutationConflict, SessionResponse } from "../lib/types";
@@ -17,7 +17,7 @@ import { Fold, Seg } from "./controls";
 import { hue, OUTPUT, PROGRESS } from "./hue";
 import { Icon } from "./Icon";
 import { useFolioStrings } from "./strings";
-import { FOLIO_PALETTES, type FolioPalette } from "./tokens";
+import { FOLIO_PALETTES, folioTokens, type FolioPaletteId } from "./tokens";
 import { boxOf, useSelectionGlide } from "./useSelectionGlide";
 
 export interface FolioSettingsProps {
@@ -45,8 +45,9 @@ const LANGS: Array<{ id: Language; label: string }> = [
   { id: "zh", label: "中文" },
   { id: "en", label: "English" }
 ];
-/** The colourful palette shows a few of its hues instead of one accent. */
-const SPECTRUM_DOTS = ["#f0c77c", "#9dbbf2", "#f6a78f", "#cdafe8", "#7ad2d6", "#8bd8ab"];
+/** The pages' hues, as each skin's preview shows them: light on Spectrum's ink band, deep on Soft Glass's white. */
+const HUES_LIT = ["#f0c77c", "#9dbbf2", "#f6a78f", "#cdafe8", "#7ad2d6", "#8bd8ab"];
+const HUES_DEEP = ["#ae852f", "#476fbb", "#b85c40", "#855da6", "#1d878c", "#388a60"];
 /** Clearing this device waits this long, as a strip of ticks, for an undo. */
 const CLEAR_MS = 5000;
 const CLEAR_TICKS = 20;
@@ -73,18 +74,47 @@ function Row({ title, hint, children, className }: { title: ReactNode; hint?: Re
   );
 }
 
-/** A palette as a small page of its own: paper, an ink band, a line of text, its accent. */
-function PalettePage({ p }: { p: FolioPalette }) {
+/**
+ * A skin as a small page of its own, in the theme that is on: Spectrum's
+ * paper with its ink band, Soft Glass's card with the ruler in its envelope
+ * and the floating nav. Its colours are the skin's own tokens.
+ */
+function SkinPreview({ id, dark }: { id: FolioPaletteId; dark: boolean }) {
+  const ticks = Array.from({ length: 24 }, (_, i) => ({ tall: i % 6 === 0, on: i < 15 }));
+  const k = folioTokens(id, dark);
+  if (id === "glass") {
+    const hues = dark ? HUES_LIT : HUES_DEEP;
+    const jade = hues[hues.length - 1];
+    return (
+      <span className="f-pal__pic f-pal__pic--glass" aria-hidden="true" style={{ background: k.bg }}>
+        <span className="f-pal__card" style={{ background: k.surface }}>
+          <span className="f-pal__lead" style={{ background: k.ink }} />
+          <span className="f-pal__ticks">
+            {ticks.map((t, i) => (
+              <span key={i} style={{ height: t.tall ? 12 : 8, background: t.on ? jade : `color-mix(in srgb, ${jade} 26%, ${k.surface})` }} />
+            ))}
+          </span>
+        </span>
+        <span className="f-pal__bar" style={{ background: `color-mix(in srgb, ${k.sunken} 60%, ${k.surface})` }}>
+          {hues.map((c, i) => (
+            <span key={c} className={i === 0 ? "is-on" : undefined} style={{ "--c": c } as CSSProperties} />
+          ))}
+        </span>
+      </span>
+    );
+  }
+  // Its band is the page's ink, so the hues on it are the other theme's.
+  const done = dark ? HUES_DEEP : HUES_LIT;
   return (
-    <span className="f-pal__pic" aria-hidden="true" style={{ background: p.t }}>
-      <span className="f-pal__line" style={{ width: "38%", background: p.p }} />
-      <span className="f-pal__band" style={{ background: p.p }}>
-        {Array.from({ length: 12 }, (_, i) => (
-          <span key={i} style={{ height: i % 5 === 0 ? 9 : 6, background: i < 8 ? p.t : `color-mix(in srgb, ${p.t} 30%, ${p.p})` }} />
+    <span className="f-pal__pic" aria-hidden="true" style={{ background: k.bg }}>
+      <span className="f-pal__line" style={{ width: "38%", background: k.ink }} />
+      <span className="f-pal__band" style={{ background: k.ink }}>
+        {ticks.map((tick, i) => (
+          <span key={i} style={{ height: tick.tall ? 14 : 9, background: tick.on ? done[done.length - 1] : `color-mix(in srgb, ${k.onInk} 30%, ${k.ink})` }} />
         ))}
       </span>
       <span className="f-pal__dots">
-        {(p.chroma ? SPECTRUM_DOTS : [p.a]).map((c) => (
+        {HUES_LIT.map((c) => (
           <span key={c} style={{ background: c }} />
         ))}
       </span>
@@ -111,6 +141,7 @@ export function FolioSettings({
   const { m, setLang } = useI18n();
   const palette = useFolioPalette();
   const [theme, setTheme] = useTheme();
+  const dark = useRootDark();
   const motion = useMotionPreference();
   const passcodeEnabled = session?.features.authMode === "local_password";
   const r2Enabled = Boolean(session?.features.r2Backups);
@@ -138,7 +169,7 @@ export function FolioSettings({
   // The sync arrow turns a full circle each time it is pressed.
   const [spin, setSpin] = useState(0);
 
-  /* ---------- palettes: the pick glides from page to page ---------- */
+  /* ---------- skins: the pick glides from page to page ---------- */
 
   const palRef = useRef<HTMLDivElement | null>(null);
   const glide = useSelectionGlide(palette, () => boxOf(palRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')));
@@ -188,24 +219,23 @@ export function FolioSettings({
                 <span ref={glide.glowRef} className="f-glide__glow" />
               </span>
             </span>
-            {FOLIO_PALETTES.map((p) => {
-              const on = p.id === palette;
-              const name = f.settings.paletteNames[p.id] ?? p.id;
+            {FOLIO_PALETTES.map((id) => {
+              const on = id === palette;
               return (
                 <button
-                  key={p.id}
+                  key={id}
                   type="button"
                   role="radio"
                   aria-checked={on}
                   className="f-btn f-pal__item f-press2"
                   onClick={() => {
-                    if (!on) setFolioPalette(p.id);
+                    if (!on) setFolioPalette(id);
                   }}
                 >
-                  <PalettePage p={p} />
+                  <SkinPreview id={id} dark={dark} />
                   <span className="f-pal__name">
                     <span className="f-ellipsis" style={{ fontWeight: on ? 600 : 400 }}>
-                      {name}
+                      {f.settings.paletteNames[id]}
                     </span>
                     {on ? <Icon name="check" size={14} stroke={2.4} className="f-pal__check" /> : null}
                   </span>

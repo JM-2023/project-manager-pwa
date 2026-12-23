@@ -1,6 +1,6 @@
 /* =========================================================================
-   Folio skin. Every rule here is scoped to Folio's own classes (f-*) or to
-   html[data-skin="folio"], so the classic skin is untouched.
+   Folio: the layout and parts of every page, dressed as the Spectrum skin.
+   folio/glass.css lays Soft Glass over it.
    Open pages: nothing is boxed. Lists sit on the ground itself, grouped by
    whitespace and small labels, and hang --f-hang into the margin so their
    text lines up with the headings; a plane (--f-plane) stands in where an
@@ -86,6 +86,8 @@ html[data-skin="folio"] ::selection { background: var(--f-hl); }
    light one). --f-chroma (0/1, from tokens.ts) decides whether anything
    shows them; registered, so a palette change glides them in. */
 @property --f-chroma { syntax: "<number>"; inherits: true; initial-value: 0; }
+/* 1 in Soft Glass: what a measure has left to fill takes a pale wash of its hue (envelope() in hue.ts). */
+@property --f-env { syntax: "<number>"; inherits: true; initial-value: 0; }
 @property --f-h-teal { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --f-h-vermilion { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --f-h-jade { syntax: "<color>"; inherits: true; initial-value: transparent; }
@@ -161,7 +163,7 @@ html[data-skin="folio"] ::selection { background: var(--f-hl); }
   }
 }
 html.f-recolor {
-  transition-property: --f-bg, --f-side, --f-surface, --f-sunken, --f-line, --f-line2, --f-text, --f-muted, --f-ink, --f-onInk, --f-accent, --f-inkMuted, --f-inkLine, --f-inkChip, --f-tickOff, --f-accentOnInk, --f-cellFill, --f-cellClear, --f-mark2, --f-mark3, --f-flash, --f-sel, --f-plane, --f-inkSoft, --f-inkSofter, --f-inkMark3, --f-hl, --f-dim, --f-chroma, --f-h-teal, --f-h-vermilion, --f-h-jade, --f-h-blue, --f-h-violet, --f-h-amber, --f-h-rose, --f-h-sky, --f-h-olive, --f-h-orange, --f-h-slate, --f-hi-teal, --f-hi-vermilion, --f-hi-jade, --f-hi-blue, --f-hi-violet, --f-hi-amber, --f-hi-rose, --f-hi-sky, --f-hi-olive, --f-hi-orange, --f-hi-slate;
+  transition-property: --f-bg, --f-side, --f-surface, --f-sunken, --f-line, --f-line2, --f-text, --f-muted, --f-ink, --f-onInk, --f-accent, --f-inkMuted, --f-inkLine, --f-inkChip, --f-tickOff, --f-accentOnInk, --f-cellFill, --f-cellClear, --f-mark2, --f-mark3, --f-flash, --f-sel, --f-plane, --f-inkSoft, --f-inkSofter, --f-inkMark3, --f-hl, --f-dim, --f-chroma, --f-env, --f-h-teal, --f-h-vermilion, --f-h-jade, --f-h-blue, --f-h-violet, --f-h-amber, --f-h-rose, --f-h-sky, --f-h-olive, --f-h-orange, --f-h-slate, --f-hi-teal, --f-hi-vermilion, --f-hi-jade, --f-hi-blue, --f-hi-violet, --f-hi-amber, --f-hi-rose, --f-hi-sky, --f-hi-olive, --f-hi-orange, --f-hi-slate;
   transition-duration: 520ms;
   transition-timing-function: ease;
 }
@@ -353,7 +355,7 @@ html[data-skin="folio"] .f-page.page-content {
 .f-stage__shadow {
   position: absolute;
   inset: 0;
-  border-radius: 12px;
+  border-radius: var(--f-r-lift, 12px);
   pointer-events: none;
   opacity: 0;
   box-shadow: -2px 0 6px -1px var(--f-liftShade), -14px 0 34px -8px var(--f-liftShade), -48px 0 96px -16px var(--f-liftShade);
@@ -606,7 +608,7 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
   will-change: transform, opacity;
 }
 .f-flycard__dot { width: 8px; height: 8px; border-radius: 2px; background: var(--f-ink); }
-.f-plus { position: fixed; z-index: 71; font-size: 13px; color: var(--f-accent); pointer-events: none; }
+.f-plus { position: fixed; z-index: 71; font-size: 13px; color: var(--f-now, var(--f-accent)); pointer-events: none; }
 
 /* =========================================================================
    Today
@@ -1183,17 +1185,25 @@ html.f-locked { overflow: hidden; }
 .f-countdown__ticks { display: flex; align-items: flex-end; gap: 3px; height: 16px; }
 .f-countdown__ticks > span { width: 2px; transition: background-color var(--f-instant); }
 .f-countdown__n { min-width: 24px; font-size: 15px; }
-/* Palettes as small pages, three to a row; the pick glides between them. */
+/* Skins as small pages, side by side; the pick glides between them. */
 .f-pal { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .f-pal__label { font-size: 13px; font-weight: 600; }
-.f-pal__grid { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 -8px; }
+.f-pal__grid { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 620px; margin: 0 -10px; }
 .f-pal__item { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 12px; text-align: left; min-width: 0; }
-.f-pal__pic { position: relative; display: flex; flex-direction: column; gap: 8px; height: 82px; padding: 12px; box-sizing: border-box; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06); }
-.f-pal__line { display: block; height: 6px; border-radius: 2px; }
-.f-pal__band { flex: 1; display: flex; align-items: flex-end; gap: 4px; padding: 0 10px 8px; border-radius: 4px; }
-.f-pal__band > span { width: 2px; }
-.f-pal__dots { position: absolute; right: 12px; top: 12px; display: flex; gap: 4px; }
+.f-pal__pic { position: relative; display: flex; flex-direction: column; gap: 10px; height: 116px; padding: 14px; box-sizing: border-box; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06); }
+.f-pal__line { display: block; height: 7px; border-radius: 2px; }
+.f-pal__band { flex: 1; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px 12px; border-radius: 6px; }
+.f-pal__band > span, .f-pal__ticks > span { width: 2px; }
+.f-pal__dots { position: absolute; right: 14px; top: 14px; display: flex; gap: 4px; }
 .f-pal__dots > span { width: 6px; height: 6px; border-radius: 50%; }
+.f-pal__card { display: flex; flex-direction: column; justify-content: space-between; height: 58px; padding: 11px 12px 10px; box-sizing: border-box; border-radius: 12px; }
+.f-pal__lead { width: 34%; height: 9px; border-radius: 5px; }
+.f-pal__ticks { display: flex; align-items: flex-end; justify-content: space-between; }
+.f-pal__ticks > span { border-radius: 1px; }
+.f-pal__bar { position: absolute; left: 50%; bottom: 10px; display: flex; gap: 3px; padding: 3px; border-radius: 99px; box-shadow: 0 0 0 .5px rgb(40 40 80 / .08), 0 4px 12px rgb(40 40 80 / .14); transform: translateX(-50%); }
+.f-pal__bar > span { display: grid; place-items: center; width: 20px; height: 14px; border-radius: 99px; }
+.f-pal__bar > span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.f-pal__bar > .is-on { background: color-mix(in srgb, var(--c) 22%, transparent); }
 .f-pal__name { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; min-width: 0; }
 .f-pal__check { flex: none; color: color-mix(in srgb, var(--f-h-jade) calc(var(--f-chroma) * 100%), var(--f-text)); }
 
@@ -1321,14 +1331,15 @@ html[data-skin="folio"] .passcode-overlay .passcode-cancel:hover:not(:disabled) 
   .f-logs { grid-template-columns: minmax(0, 1fr); }
   .f-srow { padding: 8px 0; }
   .f-sync__dot { left: -12px; width: 7px; height: 7px; margin-top: -3.5px; }
-  /* Three to a row on a phone too: nine make a square, two would leave one alone. */
   .f-pal__grid { margin: 0 -6px; }
-  .f-pal__item { gap: 8px; padding: 6px; border-radius: 8px; }
-  .f-pal__pic { height: 60px; padding: 8px; gap: 6px; border-radius: 6px; }
-  .f-pal__band { gap: 3px; padding: 0 6px 6px; border-radius: 2px; }
-  .f-pal__dots { right: 8px; top: 8px; gap: 3px; }
-  .f-pal__dots > span { width: 4px; height: 4px; }
-  .f-pal__name { font-size: 12px; gap: 4px; }
+  .f-pal__item { gap: 8px; padding: 6px; }
+  .f-pal__pic { height: 104px; padding: 10px; gap: 8px; border-radius: 6px; }
+  .f-pal__band { padding: 0 10px 10px; border-radius: 4px; }
+  .f-pal__band > span:nth-child(even), .f-pal__ticks > span:nth-child(even) { display: none; }
+  .f-pal__dots { right: 10px; top: 10px; gap: 3px; }
+  .f-pal__dots > span { width: 5px; height: 5px; }
+  .f-pal__card { height: 52px; }
+  .f-pal__bar > span { width: 15px; }
   .f-iboard { grid-template-columns: minmax(0, 1fr); }
   .f-irow__tools { opacity: 1; transform: none; pointer-events: auto; position: static; grid-column: 2; justify-self: start; margin-top: 4px; display: none; }
   .f-irow:focus-within .f-irow__tools { display: flex; }

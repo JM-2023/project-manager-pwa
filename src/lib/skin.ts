@@ -1,33 +1,26 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { DEFAULT_PALETTE_ID, folioTokens, paletteById, type FolioTokens } from "../folio/tokens";
-import { syncChromeColor } from "./chromeColor";
+import { folioTokens, paletteById, type FolioPaletteId } from "../folio/tokens";
+import { crossFade } from "./crossFade";
 
 /**
- * Which skin draws the app: "classic" is the bone-paper interface the app
- * grew up with; "folio" is the sidebar / ruler redesign. Both run on the
- * same store, sync engine and data — only the presentation differs. A
- * device-local display preference stored like the theme; theme-init.js
- * applies it (and Folio's palette tokens) before the first paint.
+ * Which skin paints the app: Spectrum (the default) or Soft Glass. Both draw
+ * the same pages from the same store; what differs is the token set
+ * (folio/tokens.ts) and, for Soft Glass, the shapes and materials in
+ * folio/glass.css, keyed on html[data-palette]. A device-local display
+ * preference stored like the theme; theme-init.js applies it before the
+ * first paint.
  */
-export type Skin = "classic" | "folio";
 
-const SKIN_KEY = "pm:skin";
+/** A choice the user makes is always written, even when it equals today's
+ *  default, so a later change of default never overrides a pick. */
 const PALETTE_KEY = "pm:palette";
-/**
- * What an unset key means: Folio in the Spectrum palette. A choice the
- * user makes is always written, even when it equals today's default, so a
- * later change of default never overrides a pick.
- */
-const DEFAULT_SKIN: Skin = "folio";
-const DEFAULT_PALETTE = DEFAULT_PALETTE_ID;
 
 /**
- * Classic token names a Folio page still reads through the shared
- * components it reuses (the confirm sheet, the import wizard, the passcode
- * pad…), pointed at the Folio colours so those pieces match the skin.
+ * The older token names the shared components still read (the confirm sheet,
+ * the import wizard, the passcode pad…), pointed at the skin's colours.
  */
-const CLASSIC_MAP: Record<string, string> = {
+const SHARED_MAP: Record<string, string> = {
   "--bg": "bg",
   "--surface": "surface",
   "--surface-2": "surface",
@@ -47,23 +40,15 @@ const CLASSIC_MAP: Record<string, string> = {
   "--seg-thumb": "surface"
 };
 
-let appliedKeys: string[] = [];
+/** Settings of skins that are gone; cleared once so nothing reads them again. */
+const RETIRED_KEYS = ["pm:skin", "pm:bg", "pm:meterStyle", "pm:heroAnimation"];
 
-/** Classic retired (Folio 2): a device that had pinned it moves to Folio. */
-function readSkin(): Skin {
+function readPalette(): FolioPaletteId {
   try {
-    if (localStorage.getItem(SKIN_KEY) === "classic") localStorage.removeItem(SKIN_KEY);
+    RETIRED_KEYS.forEach((key) => localStorage.removeItem(key));
+    return paletteById(localStorage.getItem(PALETTE_KEY));
   } catch {
-    /* private mode */
-  }
-  return DEFAULT_SKIN;
-}
-
-function readPalette(): string {
-  try {
-    return paletteById(localStorage.getItem(PALETTE_KEY)).id;
-  } catch {
-    return DEFAULT_PALETTE;
+    return paletteById(null);
   }
 }
 
@@ -75,8 +60,7 @@ export function rootIsDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-let skin: Skin = typeof window === "undefined" ? DEFAULT_SKIN : readSkin();
-let palette: string = typeof window === "undefined" ? DEFAULT_PALETTE : readPalette();
+let palette: FolioPaletteId = typeof window === "undefined" ? paletteById(null) : readPalette();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -88,54 +72,29 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** The tokens currently painted, for code that draws (canvas icons). */
-export function currentFolioTokens(): FolioTokens {
-  return folioTokens(paletteById(palette), rootIsDark());
-}
-
 /** Paint the root for the current skin; mirrors theme-init.js. */
 export function applySkin(): void {
   const root = document.documentElement;
   const style = root.style;
-  for (const key of appliedKeys) style.removeProperty(key);
-  appliedKeys = [];
-  if (skin !== "folio") {
-    root.removeAttribute("data-skin");
-    syncChromeColor();
-    return;
-  }
   root.setAttribute("data-skin", "folio");
-  const tokens = currentFolioTokens();
-  for (const [name, value] of Object.entries(tokens)) {
-    style.setProperty(`--f-${name}`, value);
-    appliedKeys.push(`--f-${name}`);
-  }
-  // The classic names point at the Folio tokens rather than copying them,
-  // so the legacy sections glide with the palette too (folio.css).
-  for (const [name, token] of Object.entries(CLASSIC_MAP)) {
-    style.setProperty(name, `var(--f-${token})`);
-    appliedKeys.push(name);
-  }
+  root.setAttribute("data-palette", palette);
+  const tokens = folioTokens(palette, rootIsDark());
+  for (const [name, value] of Object.entries(tokens)) style.setProperty(`--f-${name}`, value);
+  // The shared names point at the skin's tokens rather than copying them, so
+  // those sections glide with the theme too (folio.css).
+  for (const [name, token] of Object.entries(SHARED_MAP)) style.setProperty(name, `var(--f-${token})`);
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
     meta.content = tokens.bg;
   });
 }
 
-/** Re-derive the Folio tokens whenever light/dark changes underneath. */
+/** Re-derive the tokens whenever light/dark changes underneath. */
 export function watchSkinScheme(): () => void {
-  const media = window.matchMedia("(prefers-color-scheme: dark)");
-  const observer = new MutationObserver(() => applySkin());
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  const onMedia = () => applySkin();
-  media.addEventListener("change", onMedia);
-  return () => {
-    observer.disconnect();
-    media.removeEventListener("change", onMedia);
-  };
+  return subscribeScheme(applySkin);
 }
 
 let recolorTimer = 0;
-/** A short colour glide across the whole page for a palette or theme change. */
+/** A short colour glide across the whole page for a theme change. */
 export function recolorPage(): void {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const root = document.documentElement;
@@ -144,12 +103,13 @@ export function recolorPage(): void {
   recolorTimer = window.setTimeout(() => root.classList.remove("f-recolor"), 700);
 }
 
-export function setSkin(next: Skin): void {
-  if (next === skin || next === "classic") return;
-  const swap = () => {
-    skin = next;
+/** Change skin. Shapes, type and materials change along with the colours, so the page cross-fades as one frame. */
+export function setFolioPalette(id: FolioPaletteId): void {
+  if (id === palette) return;
+  crossFade(() => {
+    palette = id;
     try {
-      localStorage.setItem(SKIN_KEY, next);
+      localStorage.setItem(PALETTE_KEY, id);
     } catch {
       /* private mode: the in-memory choice still applies */
     }
@@ -157,42 +117,33 @@ export function setSkin(next: Skin): void {
       applySkin();
       emit();
     });
-    window.scrollTo({ top: 0, behavior: "instant" });
-  };
-  const animatable =
-    typeof document.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!animatable) swap();
-  else document.startViewTransition(swap).finished.catch(() => undefined);
+  });
 }
 
-export function setFolioPalette(id: string): void {
-  if (id === palette) return;
-  palette = paletteById(id).id;
-  try {
-    localStorage.setItem(PALETTE_KEY, palette);
-  } catch {
-    /* private mode */
-  }
-  recolorPage();
-  applySkin();
-  emit();
-}
-
-export function useSkin(): Skin {
-  return useSyncExternalStore(subscribe, () => skin, () => skin);
-}
-
-export function useFolioPalette(): string {
+export function useFolioPalette(): FolioPaletteId {
   return useSyncExternalStore(subscribe, () => palette, () => palette);
 }
 
+/** Whether the page is dark right now, pinned in Settings or by the device. */
+export function useRootDark(): boolean {
+  return useSyncExternalStore(subscribeScheme, rootIsDark, () => false);
+}
+
+function subscribeScheme(listener: () => void) {
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  media.addEventListener("change", listener);
+  return () => {
+    observer.disconnect();
+    media.removeEventListener("change", listener);
+  };
+}
+
 /** Keep the root painted for the skin in use (mount once, at the top). */
-export function useSkinRoot(): Skin {
-  const current = useSkin();
+export function useSkinRoot(): void {
   useEffect(() => {
     applySkin();
-    if (current !== "folio") return;
     return watchSkinScheme();
-  }, [current]);
-  return current;
+  }, []);
 }

@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { UndoNotice } from "../components/UndoToast";
 import { useI18n } from "../lib/i18n";
 import { Icon } from "./Icon";
 
+export interface UndoNotice {
+  id: number;
+  message: string;
+}
+
+/** How long an undo stays on offer. */
 const UNDO_MS = 5000;
 /** After the pointer leaves a held bar it gives the reader a little longer. */
 const RELEASE_MS = 2500;
@@ -15,7 +20,7 @@ function isEditable(target: EventTarget | null): boolean {
 const TICKS = 10;
 
 /**
- * Folio's undo bar: an ink slab with the message, a strip of ticks that runs
+ * The undo bar: the message, a strip of ticks that runs
  * down as the time to undo does, and one Undo. It waits five seconds, holds
  * while the pointer, a finger or the focus is on it, and gives 2.5 s more
  * after it is let go (the strip fills back to match). A newer notice

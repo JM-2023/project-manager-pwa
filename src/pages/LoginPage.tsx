@@ -1,9 +1,7 @@
-import { LockKeyhole } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PasscodePad } from "../components/PasscodePad";
 import { getAuthStatus } from "../lib/api";
 import { useI18n, type Messages } from "../lib/i18n";
-import { useSkin } from "../lib/skin";
 import { todayDate, weekdayLong } from "../lib/dates";
 import { useFolioStrings } from "../folio/strings";
 
@@ -26,7 +24,6 @@ function phaseCopy(m: Messages, phase: Phase): { title: string; subtitle: string
 export function LoginPage({ onLogin, onSetup }: LoginPageProps) {
   const { m } = useI18n();
   const { f, lang } = useFolioStrings();
-  const skin = useSkin();
   const [phase, setPhase] = useState<Phase>("login");
   const [firstPin, setFirstPin] = useState("");
   const [setupToken, setSetupToken] = useState("");
@@ -54,7 +51,7 @@ export function LoginPage({ onLogin, onSetup }: LoginPageProps) {
         }
       })
       .catch(() => {
-        // Offline or older backend — the classic login pad still works.
+        // Offline or older backend — the login pad still works.
       });
     return () => {
       cancelled = true;
@@ -111,9 +108,8 @@ export function LoginPage({ onLogin, onSetup }: LoginPageProps) {
   const eyebrow = `${f.calendar.monthDay(Number(today.slice(5, 7)), Number(today.slice(8, 10)))} · ${weekdayLong(today, lang)}`;
 
   return (
-    <main className={skin === "folio" ? "f-login" : "login-screen"} aria-label={m.login.keypadAria}>
+    <main className="f-login" aria-label={m.login.keypadAria}>
       <PasscodePad
-        icon={<LockKeyhole size={26} aria-hidden="true" />}
         title={copy.title}
         subtitle={subtitle}
         error={error}

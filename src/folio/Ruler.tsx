@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "./controls";
-import { hue, PROGRESS, type Hue } from "./hue";
+import { envelope, hue, PROGRESS, type Hue } from "./hue";
 
 export interface Contribution {
   id: string;
@@ -105,7 +105,7 @@ export function Ruler({
       h += 7 * Math.exp((-e * e) / 10);
     }
     const filled = k <= pos + 1e-6 && pos > 0;
-    let c = "var(--f-tickOff)";
+    let c = envelope(PROGRESS, "var(--f-tickOff)", true);
     let op = 1;
     // The needle, in the colourful palette the soft vermilion that sits on ink.
     if (k === headK) c = pos > 0 ? hue("vermilion", "var(--f-accentOnInk)", true) : "var(--f-inkMuted)";
@@ -187,7 +187,7 @@ export function LightRuler({ value, height = 32, ariaLabel, tint = PROGRESS }: {
         className="f-tick f-tick--thin"
         style={{
           height: head ? height : Math.round(b0 + (i <= pos ? sw : 0)),
-          background: head ? "var(--f-accent)" : i <= pos ? hue(tint, "var(--f-ink)") : "var(--f-line2)"
+          background: head ? "var(--f-now, var(--f-accent))" : i <= pos ? hue(tint, "var(--f-ink)") : envelope(tint, "var(--f-line2)")
         }}
       />
     );
@@ -225,7 +225,7 @@ export function TickStrip({ pct, n, tall, tint = PROGRESS }: { pct: number; n: n
           key={i}
           style={{
             height: (i + 1) % 5 === 0 ? tall : Math.round(tall * 0.62),
-            background: i < filled ? hue(tint, "var(--f-ink)") : "var(--f-line2)",
+            background: i < filled ? hue(tint, "var(--f-ink)") : envelope(tint, "var(--f-line2)"),
             transitionDelay: `${i * 18}ms`
           }}
         />

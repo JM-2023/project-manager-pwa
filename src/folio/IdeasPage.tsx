@@ -365,7 +365,8 @@ export function FolioIdeas(props: TaskPageProps & { initialIdeaId: string | null
   }
 
   function promote(idea: NextIdea, el: HTMLElement | null) {
-    const target = wide ? navEl("today") : document.querySelector<HTMLElement>(".f-topbar__menu");
+    // On a phone with the drawer the nav is out of sight: its button catches the card.
+    const target = (wide ? null : document.querySelector<HTMLElement>(".f-topbar__menu")) ?? navEl("today");
     flyCard(el, target, idea.title || f.untitled, -1, { x: 40, y: 22 });
     const id = onCreateTask({
       title: idea.title || f.untitled,

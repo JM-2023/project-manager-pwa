@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { syncChromeColor } from "./chromeColor";
+import { crossFade } from "./crossFade";
 
 /**
  * Theme preference. "system" follows prefers-color-scheme (no [data-theme] on
@@ -24,7 +24,7 @@ export function getStoredTheme(): ThemePreference {
   }
 }
 
-/** Apply a preference to the document root. Mirrors the boot script. */
+/** Apply a preference to the document root (mirrors the boot script); lib/skin.ts repaints the tokens when it changes. */
 export function applyTheme(pref: ThemePreference): void {
   const root = document.documentElement;
   if (pref === "system") {
@@ -32,7 +32,6 @@ export function applyTheme(pref: ThemePreference): void {
   } else {
     root.setAttribute("data-theme", pref);
   }
-  syncChromeColor();
 }
 
 export function setStoredTheme(pref: ThemePreference): void {
@@ -60,40 +59,10 @@ function rootPreference(): ThemePreference {
   return pinned === "light" || pinned === "dark" ? pinned : "system";
 }
 
-let transitionToken = 0;
-
-/**
- * Run a theme swap inside a View Transition: the browser captures the old
- * frame once and cross-fades it into the new one as a compositor-only opacity
- * animation (tuned in app.css) — one snapshot instead of per-frame colour
- * transitions on every element, so the fade holds the display's full frame
- * rate. Layered tokens (the chips' --chip-fill, shadow stacks) can't
- * interpolate via CSS transitions anyway; the snapshot fade covers them too.
- * Falls back to an instant swap when the API is missing, reduced motion is
- * on, or the resolved theme doesn't visually change (e.g. light -> system on
- * a light OS).
- */
+/** Cross-fade the page unless the resolved theme doesn't visually change (e.g. light -> system on a light OS). */
 function swapThemeAnimated(pref: ThemePreference, swap: () => void): void {
-  const root = document.documentElement;
-  const animatable =
-    typeof document.startViewTransition === "function" &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-    resolveTheme(pref) !== resolveTheme(rootPreference());
-  if (!animatable) {
-    swap();
-    return;
-  }
-  // .theme-switching freezes per-element transitions so the page beneath the
-  // cross-fade jumps straight to its final state (see app.css). The token
-  // keeps a rapid re-toggle from stripping the class mid-transition.
-  const token = ++transitionToken;
-  root.classList.add("theme-switching");
-  document
-    .startViewTransition(swap)
-    .finished.catch(() => undefined)
-    .finally(() => {
-      if (token === transitionToken) root.classList.remove("theme-switching");
-    });
+  if (resolveTheme(pref) === resolveTheme(rootPreference())) swap();
+  else crossFade(swap);
 }
 
 export function useTheme(): [ThemePreference, (pref: ThemePreference) => void] {

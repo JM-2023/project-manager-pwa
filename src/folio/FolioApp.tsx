@@ -9,7 +9,7 @@ import type { SyncStatus, TabId } from "../state/appStore";
 import { FolioContext, type FolioShared } from "./context";
 import { prefersReducedMotion, useLayer, useWide } from "./controls";
 import { FolioNav } from "./FolioNav";
-import { FolioToast } from "./FolioToast";
+import { FolioToast, type UndoNotice } from "./FolioToast";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
 import { buildMarkMap } from "./progressParts";
@@ -22,16 +22,10 @@ import { FolioSearchOverlay } from "./SearchPage";
 import { usePresence } from "../lib/usePresence";
 import { FolioSettings, type FolioSettingsProps } from "./SettingsPage";
 
-export interface UndoNoticeLike {
-  id: number;
-  message: string;
-}
-
 export interface FolioAppProps {
   tab: TabId;
   /**
-   * A nav pick (the same rules as the classic Dock: a reselect goes to the
-   * page's start). `leftAt` is where the old page was scrolled when the
+   * A nav pick (a reselect goes to the page's start). `leftAt` is where the old page was scrolled when the
    * window itself can't say (the phone page is pinned while the drawer is out).
    */
   onNav: (tab: TabId, leftAt?: number) => void;
@@ -45,7 +39,7 @@ export interface FolioAppProps {
   initialIdeaId: string | null;
   onOpenIdea: (id: string) => void;
   settings: FolioSettingsProps;
-  undoNotice: UndoNoticeLike | null;
+  undoNotice: UndoNotice | null;
   typing: boolean;
   onUndo: () => void;
   onExpireUndo: (id: number) => void;
@@ -141,6 +135,11 @@ const SLIVER = 72;
 /** The lifted page tips toward you at its free (left) edge, as a sheet does when picked up by it. */
 const TILT = 7;
 const PERSPECTIVE = 1200;
+
+/** How far the page has gone under the top bar, 0 to 1 in steps of .05 (so a long scroll re-renders nothing). */
+function underTop(y: number): number {
+  return Math.min(20, Math.max(0, Math.ceil((y - 4) / 3))) / 20;
+}
 
 function useDrawer() {
   const [open, setOpen] = useState(false);
@@ -274,7 +273,8 @@ export function FolioApp(props: FolioAppProps) {
       if (event.key !== "Escape") return;
       event.preventDefault();
       drawer.hide();
-      document.querySelector<HTMLElement>(".f-topbar__menu")?.focus({ preventScroll: true });
+      // The page can take focus again once it is no longer inert.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".f-topbar__menu")?.focus({ preventScroll: true }));
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -444,18 +444,23 @@ function PhoneShell({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // The bar stays at the top (it holds the only way to the other pages);
-  // a hairline shows once the page has scrolled under it.
-  const [scrolled, setScrolled] = useState(() => window.scrollY > 4);
+  // The bar stays at the top (it holds the only way to the other pages).
+  // What it needs to stand on comes in with the scroll: `under` runs 0 → 1
+  // over the first stretch, and each skin draws it its own way.
+  const [under, setUnder] = useState(() => underTop(window.scrollY));
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 4);
+    // Pinned, the window has no scroll of its own; the page keeps the look it was lifted with.
+    if (drawer.pinned) return;
+    const onScroll = () => setUnder(underTop(window.scrollY));
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [drawer.pinned]);
   const pinnedY = drawer.pinned ? drawer.savedY.current : 0;
+  const beneath = drawer.pinned ? underTop(pinnedY) : under;
 
   // The page underneath can't be reached while it is lifted aside.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = innerRef.current;
     if (!el) return;
     if (open) el.setAttribute("inert", "");
@@ -494,7 +499,7 @@ function PhoneShell({
     // Closed and settled: no transform at all, so fixed and sticky
     // descendants position against the viewport again.
     transform: open ? liftTransform : drawer.pinned ? restTransform : undefined,
-    borderRadius: open ? 12 : 0,
+    borderRadius: open ? "var(--f-r-lift, 12px)" : 0,
     // Settled, drop the transition too, or removing the rest transform
     // runs a no-op transition that keeps a transform on for its length.
     transition: drawer.pinned && !reduced ? `transform ${dur}ms ${ease}, border-radius ${dur}ms ${ease}` : undefined
@@ -536,10 +541,10 @@ function PhoneShell({
         <div ref={stageRef} className="f-stage" style={stageStyle}>
           <div ref={innerRef} className="f-stage__inner" style={drawer.pinned ? { transform: `translateY(${-drawer.savedY.current}px)` } : undefined}>
             <div
-              className={`f-topbar${scrolled || pinnedY > 4 ? " is-scrolled" : ""}`}
+              className={`f-topbar${beneath > 0 ? " is-scrolled" : ""}`}
               // Pinned, the page is shifted up by where it was scrolled; the
               // bar holds the spot it was stuck at.
-              style={pinnedY ? { transform: `translateY(${pinnedY}px)` } : undefined}
+              style={{ "--f-under": beneath, transform: pinnedY ? `translateY(${pinnedY}px)` : undefined } as React.CSSProperties}
             >
               <button
                 type="button"

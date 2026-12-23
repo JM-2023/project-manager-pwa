@@ -30,7 +30,7 @@ import { Seg } from "./controls";
 import { Icon } from "./Icon";
 import { Odometer } from "./Odometer";
 import { Stable } from "./Stable";
-import { hue, IMPORTANCE, OUTPUT, PROGRESS } from "./hue";
+import { envelope, hue, IMPORTANCE, OUTPUT, PROGRESS } from "./hue";
 import { ImpLabel, Mark, markHue, MiniCells, type MarkKind } from "./progressParts";
 import { useFolioStrings } from "./strings";
 import { isoWeek } from "./TodayPage";
@@ -57,7 +57,7 @@ const STAT_TINTS: Array<string | undefined> = [undefined, hue(PROGRESS, "var(--f
 
 // The week's columns: a recorded day becomes a plane that deepens with its value.
 const heat = (v: number, has: boolean) =>
-  has ? `color-mix(in srgb, ${INK_PROGRESS} ${(3 + v * 0.075).toFixed(2)}%, var(--f-plane))` : "transparent";
+  has ? `color-mix(in srgb, ${INK_PROGRESS} ${(3 + v * 0.075).toFixed(2)}%, var(--f-plane))` : "var(--f-heat0, transparent)";
 const OUTPUT_DOT = hue(OUTPUT, "var(--f-muted)");
 
 function microTicks(v: number, n: number, tall: number, on: boolean) {
@@ -67,7 +67,7 @@ function microTicks(v: number, n: number, tall: number, on: boolean) {
       key={i}
       style={{
         height: (i + 1) % 5 === 0 ? tall : Math.round(tall * 0.55),
-        background: on && i < filled ? INK_PROGRESS : "var(--f-line2)",
+        background: on && i < filled ? INK_PROGRESS : envelope(PROGRESS, "var(--f-line2)"),
         transitionDelay: `${i * 14}ms`
       }}
     />
@@ -397,7 +397,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                         <span className="f-dcell__ring" aria-hidden="true" />
                         <span className="f-dcell__top">
                           <span
-                            className="f-num f-dcell__d"
+                            className={`f-num f-dcell__d${isT ? " is-today" : ""}`}
                             style={{
                               background: isT ? "var(--f-ink)" : "transparent",
                               color: isT ? "var(--f-onInk)" : !inMonth ? "var(--f-line2)" : fut ? "var(--f-muted)" : "var(--f-text)",
@@ -460,7 +460,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                     <span className="f-wcol__top">
                       <span className="f-small f-muted">{weekdays[i]}</span>
                       <span
-                        className="f-num f-dcell__d"
+                        className={`f-num f-dcell__d${isT ? " is-today" : ""}`}
                         style={{ background: isT ? "var(--f-ink)" : "transparent", color: isT ? "var(--f-onInk)" : "var(--f-text)" }}
                       >
                         {Number(date.slice(8, 10))}
@@ -527,7 +527,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                           <button
                             key={d}
                             type="button"
-                            className="f-btn f-yday"
+                            className={`f-btn f-yday${rec ? " has-day" : ""}`}
                             aria-label={`${md(d)}${rec ? ` ${dv}%` : ""}`}
                             aria-pressed={isS}
                             onClick={() => clickDay(d)}
@@ -535,7 +535,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                             <span
                               style={{
                                 height: rec ? Math.max(4, Math.round(dv * 0.28)) : 2,
-                                background: isS ? "var(--f-accent)" : rec ? INK_PROGRESS : "var(--f-line2)",
+                                background: isS ? "var(--f-now, var(--f-accent))" : rec ? INK_PROGRESS : envelope(PROGRESS, "var(--f-line2)"),
                                 opacity: isS || !rec ? 1 : 0.35 + dv / 150,
                                 transitionDelay: `${di * 6}ms`
                               }}

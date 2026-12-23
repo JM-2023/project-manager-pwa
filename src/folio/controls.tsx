@@ -32,7 +32,7 @@ export function layerBusy(): boolean {
 function insideKeep(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (!target.isConnected) return true;
-  return Boolean(target.closest("[data-f-layer], dialog, .undo-toast, .f-toast"));
+  return Boolean(target.closest("[data-f-layer], dialog, .f-toast"));
 }
 
 /**
@@ -320,6 +320,8 @@ export function UnderlineRadio<T extends string | number>({
     const glide = placedAt.current !== -1 && placedAt.current !== indexRef.current;
     placedAt.current = indexRef.current;
     const to = `translateX(${option.offsetLeft + (option.offsetWidth - 24) / 2}px)`;
+    // Soft Glass draws the bar as a pill as wide as the option (glass.css).
+    bar.style.setProperty("--w", `${option.offsetWidth}px`);
     if (bar.style.transform === to) return;
     if (!glide) bar.style.transition = "none";
     bar.style.transform = to;

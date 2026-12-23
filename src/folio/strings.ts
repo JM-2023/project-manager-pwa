@@ -1,5 +1,6 @@
 import { useI18n, type Language } from "../lib/i18n";
 import type { TaskImportance } from "../lib/progress";
+import type { FolioPaletteId } from "./tokens";
 
 /**
  * Copy the Folio skin adds on top of the shared messages (lib/i18n). Shared
@@ -49,6 +50,19 @@ const zh = {
     groupShare: (share: number) => `占权重 ${share}%`,
     enter: "回车",
     rulerAria: (v: number) => `加权推进刻度 ${v}%`
+  },
+  /** Soft Glass's one line in words (Verdict.tsx). `open`…`stuck` and `lastCore`…`close` wrap a task's name. */
+  verdict: {
+    allDone: "都做完了",
+    open: "「",
+    close: "」",
+    stuck: (n: number) => (n > 1 ? `」等 ${n} 件卡住了` : "」卡住了"),
+    lastCore: "核心只剩「",
+    coreLeft: (n: number) => `核心还剩 ${n} 件`,
+    coreDone: "核心都做完了",
+    left: (n: number) => `还剩 ${n} 件`,
+    stuckProjects: (n: number) => (n > 1 ? `」等 ${n} 个项目有卡点` : "」有卡点"),
+    moving: "最近在推「"
   },
   row: {
     markDone: "标记完成",
@@ -205,20 +219,10 @@ const zh = {
     eyebrow: (passcode: boolean): string => (passcode ? "已登录 · 本机 4 位数字密码" : "已登录"),
     appearance: "外观",
     appearanceHint: "只在这台设备上生效，改完立刻看到。",
-    palette: "配色",
-    paletteNames: {
-      green: "英伦复古绿",
-      morocco: "摩洛哥海岸",
-      byzantine: "暗夜拜占庭",
-      oldmoney: "意式老钱风",
-      mineral: "东方矿物色",
-      nordic: "北欧画廊风",
-      prussian: "普鲁士蓝调",
-      neutral: "中性灰调",
-      spectrum: "缤纷色谱"
-    } as Record<string, string>,
+    palette: "皮肤",
+    paletteNames: { spectrum: "缤纷色谱", glass: "柔光玻璃" } as Record<FolioPaletteId, string>,
     theme: "主题",
-    themeHint: "深色由同一套配色推出；「系统」跟随设备。",
+    themeHint: "两套皮肤都有浅色和深色；「系统」跟随设备。",
     language: "界面语言",
     languageHint: "任务数据和 Excel 表头不变。",
     motion: "动效",
@@ -305,6 +309,18 @@ const en: FolioStrings = {
     groupShare: (share) => `${share}% of weight`,
     enter: "Enter",
     rulerAria: (v) => `Weighted progress ruler ${v}%`
+  },
+  verdict: {
+    allDone: "All Done",
+    open: "“",
+    close: "”",
+    stuck: (n) => (n > 1 ? `” and ${n - 1} More Are Stuck` : "” Is Stuck"),
+    lastCore: "Core Work Left: “",
+    coreLeft: (n) => `${n} Core Tasks Left`,
+    coreDone: "Core Work Is Done",
+    left: (n) => `${n} ${n === 1 ? "Task" : "Tasks"} Left`,
+    stuckProjects: (n) => (n > 1 ? `” and ${n - 1} More Are Stuck` : "” Is Stuck"),
+    moving: "Lately on “"
   },
   row: {
     markDone: "Mark Done",
@@ -461,20 +477,10 @@ const en: FolioStrings = {
     eyebrow: (passcode) => (passcode ? "Signed In · 4-digit passcode on this device" : "Signed In"),
     appearance: "Appearance",
     appearanceHint: "Applies on this device, right away.",
-    palette: "Palette",
-    paletteNames: {
-      green: "British Racing",
-      morocco: "Moroccan Coast",
-      byzantine: "Byzantine Night",
-      oldmoney: "Old Money",
-      mineral: "Eastern Mineral",
-      nordic: "Nordic Gallery",
-      prussian: "Prussian Blue",
-      neutral: "Neutral Grey",
-      spectrum: "Spectrum"
-    },
+    palette: "Skin",
+    paletteNames: { spectrum: "Spectrum", glass: "Soft Glass" },
     theme: "Theme",
-    themeHint: "Dark is derived from the same palette; System follows the device.",
+    themeHint: "Both skins have a light and a dark side; System follows the device.",
     language: "Language",
     languageHint: "Task data and Excel headers stay as they are.",
     motion: "Motion",

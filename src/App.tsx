@@ -1179,7 +1179,7 @@ export function App() {
   };
 
   // A nav pick from the Dock, the sidebar or the drawer.
-  function navigate(tab: TabId, leftAt?: number) {
+  function navigate(tab: TabId, leftAt?: number, atTop = false) {
     if (tab === stateRef.current.currentTab) {
       reselectTab(tab);
       return;
@@ -1188,6 +1188,7 @@ export function App() {
       tab,
       () => {
         focusedNextIdea.current = null;
+        if (atTop) delete scrollMemory.current[tab];
         if (tab === "today" && stateRef.current.selectedDate !== null) {
           // Today opens on today; the spot left on another day isn't there.
           delete scrollMemory.current.today;

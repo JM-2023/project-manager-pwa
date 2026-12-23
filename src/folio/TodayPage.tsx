@@ -8,7 +8,8 @@ import { useToday } from "../lib/useToday";
 import type { Task } from "../lib/types";
 import type { TaskPageProps } from "../pages/pageProps";
 import { useFolio } from "./context";
-import { Seg } from "./controls";
+import { Brief } from "./Brief";
+import { Menu, Seg, useRoomy, useSmall } from "./controls";
 import { Icon } from "./Icon";
 import { flyCard } from "./motion";
 import { Odometer } from "./Odometer";
@@ -147,6 +148,10 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
   const { f, lang } = useFolioStrings();
   const { m } = useI18n();
   const { wide, marks, offerUndo, purgeTask } = useFolio();
+  const roomy = useRoomy();
+  const small = useSmall();
+  const byRef = useRef<HTMLButtonElement | null>(null);
+  const [byOpen, setByOpen] = useState(false);
   const { projects, tasks, onCreateTask, onUpdateTask, onDeleteTask, onMoveTasks, selectedDate, onDateChange } = props;
   const today = useToday();
   const viewDate = selectedDate ?? today;
@@ -235,7 +240,7 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
     () => ({
       projects,
       marks,
-      wide,
+      small,
       showDate: false,
       hideImp: groupBy === "imp",
       hideProject: groupBy === "project",
@@ -246,7 +251,7 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
       onCopy: copyTask,
       onPreview
     }),
-    [projects, marks, wide, groupBy, onUpdateTask, deleteTask, moveTask, copyTask, onPreview, setPointed]
+    [projects, marks, small, groupBy, onUpdateTask, deleteTask, moveTask, copyTask, onPreview, setPointed]
   );
 
   /* ---------- the groups ---------- */
@@ -370,6 +375,8 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
 
   let caption: string;
   let capKey: string;
+  // The ruler is answering a question right now (hovered, or a cell is).
+  const asked = hovChunk >= 0 || (rh != null && rh > value) || previewValue != null;
   if (hovChunk >= 0) {
     const hc = contrib[hovChunk];
     const task = live.find((t) => t.id === hc.id)!;
@@ -453,7 +460,7 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
   );
 
   const rolloverButton = (
-    <button type="button" className="f-btn f-ob f-press" aria-label={m.today.rolloverAria} onClick={rollover} disabled={unfinished.length === 0}>
+    <button type="button" className="f-btn f-ob f-press f-today__roll" aria-label={m.today.rolloverAria} onClick={rollover} disabled={unfinished.length === 0}>
       <Icon name="rollover" size={16} />
       {wide ? (
         <>
@@ -461,7 +468,7 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
           <span className="f-today__rollShort">{f.today.rolloverShort}</span>
         </>
       ) : (
-        f.today.rolloverShort
+        <span className="f-today__rollWord">{f.today.rolloverShort}</span>
       )}
       <span className="f-num f-muted">
         <Odometer value={unfinished.length} digits={1} />
@@ -469,10 +476,43 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
     </button>
   );
   const addButton = (
-    <button type="button" className="f-btn f-inkb f-press" onClick={addTask}>
+    <button type="button" className="f-btn f-inkb f-press f-today__add" aria-label={f.today.addTask} onClick={addTask}>
       <Icon name="plus" size={16} stroke={2.2} />
-      {f.today.addTask}
+      {wide ? (
+        f.today.addTask
+      ) : (
+        <>
+          <span>{f.today.addTask}</span>
+          <span className="f-today__addShort">{f.today.addShort}</span>
+        </>
+      )}
     </button>
+  );
+
+  const stats = [
+    { label: f.today.core, value: sum.corePercent, unit: "%", delay: 200, color: undefined },
+    { label: f.today.output, value: sum.outputCount, unit: "", delay: 240, color: sum.outputCount ? hue(OUTPUT, "var(--f-onInk)", true) : undefined },
+    {
+      label: f.today.blocked,
+      value: sum.blockedCount,
+      unit: "",
+      delay: 280,
+      color: sum.blockedCount ? `color-mix(in srgb, var(--f-accentOnInk) calc(var(--f-chroma) * 100%), var(--f-onInk))` : undefined
+    }
+  ];
+  // A day still to come has nothing to sum up yet.
+  const verdict = viewDate > today ? null : taskVerdict(dayTasks, f, f.untitled);
+  const ruler = (
+    <Ruler
+      value={value}
+      contrib={contrib}
+      preview={previewValue}
+      liftChunk={liftChunk}
+      focusChunk={hovChunk}
+      hover={rh}
+      onHover={setRh}
+      ariaLabel={f.today.rulerAria(value)}
+    />
   );
 
   return (
@@ -496,7 +536,8 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
         ) : null}
       </header>
 
-      <section className="f-band" aria-label={f.today.weighted}>
+      {roomy ? (
+        <section className="f-band" aria-label={f.today.weighted}>
           <div className="f-band__top">
             <span className="f-band__label">{f.today.weighted}</span>
           </div>
@@ -506,24 +547,12 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
               <span className="f-band__pct">%</span>
             </div>
             <div className="f-band__stats">
-              {/* A day still to come has nothing to sum up yet. */}
-              <Verdict text={viewDate > today ? null : taskVerdict(dayTasks, f, f.untitled)} />
-              {[
-                { label: f.today.core, v: sum.corePercent, unit: "%", d: 200, n: 1 },
-                { label: f.today.output, v: sum.outputCount, unit: "", d: 240, n: 1, tint: sum.outputCount ? hue(OUTPUT, "var(--f-onInk)", true) : undefined },
-                {
-                  label: f.today.blocked,
-                  v: sum.blockedCount,
-                  unit: "",
-                  d: 280,
-                  n: 1,
-                  tint: sum.blockedCount ? `color-mix(in srgb, var(--f-accentOnInk) calc(var(--f-chroma) * 100%), var(--f-onInk))` : undefined
-                }
-              ].map((s) => (
+              <Verdict text={verdict} />
+              {stats.map((s) => (
                 <div key={s.label} className="f-band__stat">
                   <span>{s.label}</span>
-                  <span className="f-num f-band__statv" aria-label={`${s.label} ${s.v}${s.unit}`} style={s.tint ? { color: s.tint } : undefined}>
-                    <Odometer value={s.v} digits={s.n} delay={s.d} />
+                  <span className="f-num f-band__statv" aria-label={`${s.label} ${s.value}${s.unit}`} style={s.color ? { color: s.color } : undefined}>
+                    <Odometer value={s.value} digits={1} delay={s.delay} />
                     <span className="f-band__unit">{s.unit}</span>
                   </span>
                 </div>
@@ -568,53 +597,90 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
               </div>
             ) : null}
           </div>
-          <Ruler
-            value={value}
-            contrib={contrib}
-            preview={previewValue}
-            liftChunk={liftChunk}
-            focusChunk={hovChunk}
-            hover={rh}
-            onHover={setRh}
-            ariaLabel={f.today.rulerAria(value)}
-          />
+          {ruler}
           <span key={capKey} className="f-band__caption f-fadein">
             {caption}
           </span>
         </section>
+      ) : (
+        <Brief
+          name="today"
+          value={value}
+          label={f.today.weighted}
+          valueLabel={m.progress.heroAria(value)}
+          verdict={verdict}
+          note={asked ? { key: capKey, text: caption } : null}
+          stats={stats}
+          ruler={ruler}
+        >
+          <p className="f-brief__foot">{f.today.caption}</p>
+        </Brief>
+      )}
 
       <section className="f-tasks" aria-label={f.today.tasks}>
-        <div className="f-tasks__bar">
-          <div className="f-tasks__title">
-            <h2 className="f-h2">{f.today.tasks}</h2>
-            <span className="f-tasks__count">
-              <span className="f-num f-text">
-                <Odometer value={dayTasks.length} digits={1} />
+        {wide ? (
+          <div className="f-tasks__bar">
+            <div className="f-tasks__title">
+              <h2 className="f-h2">{f.today.tasks}</h2>
+              <span className="f-tasks__count">
+                <span className="f-num f-text">
+                  <Odometer value={dayTasks.length} digits={1} />
+                </span>
+                {lang === "zh" ? " 项 · 完成 " : " Total · "}
+                <span className="f-num f-text">
+                  <Odometer value={doneCount} digits={1} />
+                </span>
+                {lang === "zh" ? "" : " Done"}
               </span>
-              {lang === "zh" ? " 项 · 完成 " : " Total · "}
-              <span className="f-num f-text">
-                <Odometer value={doneCount} digits={1} />
-              </span>
-              {lang === "zh" ? "" : " Done"}
-            </span>
+            </div>
+            {dayTasks.length ? (
+              <Seg
+                ariaLabel={f.today.groupBy}
+                value={groupBy}
+                onChange={pickGroupBy}
+                itemWidth={84}
+                options={[
+                  { id: "imp", label: f.today.byImportance },
+                  { id: "project", label: f.today.byProject }
+                ]}
+              />
+            ) : null}
           </div>
-          {dayTasks.length ? (
-            <Seg
-              ariaLabel={f.today.groupBy}
-              value={groupBy}
-              onChange={pickGroupBy}
-              itemWidth={wide ? 84 : 0}
-              options={[
-                { id: "imp", label: f.today.byImportance },
-                { id: "project", label: f.today.byProject }
-              ]}
-            />
-          ) : null}
-        </div>
-        {wide ? null : (
-          <div className="f-tasks__actions">
+        ) : (
+          // A phone: one line. What the list is (tap it for how it is grouped), and the two things to do with it.
+          <div className="f-tasks__bar">
+            <button
+              ref={byRef}
+              type="button"
+              className="f-btn f-tasks__by f-press"
+              aria-haspopup="menu"
+              aria-expanded={byOpen}
+              aria-label={`${f.today.tasks} ${doneCount}/${dayTasks.length} · ${f.today.groupBy}`}
+              onClick={() => setByOpen((v) => !v)}
+            >
+              <span className="f-h2">{f.today.tasks}</span>
+              <span className="f-num f-muted">
+                <Odometer value={doneCount} digits={1} />/<Odometer value={dayTasks.length} digits={1} />
+              </span>
+              <Icon name="down" size={14} stroke={2.2} className="f-tasks__chev f-muted" />
+            </button>
+            <span className="f-flex" />
             {rolloverButton}
             {addButton}
+            {byOpen ? (
+              <Menu
+                anchor={byRef.current}
+                label={f.today.groupBy}
+                align="start"
+                width={176}
+                items={(["imp", "project"] as GroupBy[]).map((id) => ({
+                  label: id === "imp" ? f.today.byImportance : f.today.byProject,
+                  checked: id === groupBy,
+                  onSelect: () => id !== groupBy && pickGroupBy(id)
+                }))}
+                onClose={() => setByOpen(false)}
+              />
+            ) : null}
           </div>
         )}
         <div

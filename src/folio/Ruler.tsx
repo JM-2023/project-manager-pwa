@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "./controls";
 import { envelope, hue, PROGRESS, type Hue } from "./hue";
 
@@ -216,7 +216,7 @@ export function LightRuler({ value, height = 32, ariaLabel, tint = PROGRESS }: {
 }
 
 /** A short strip of ticks for a list row (10 or 40 marks). */
-export function TickStrip({ pct, n, tall, tint = PROGRESS }: { pct: number; n: number; tall: number; tint?: Hue }) {
+export const TickStrip = memo(function TickStrip({ pct, n, tall, tint = PROGRESS }: { pct: number; n: number; tall: number; tint?: Hue }) {
   const filled = Math.round(pct / (100 / n));
   return (
     <span className="f-strip" aria-hidden="true" style={{ height: tall }}>
@@ -232,4 +232,4 @@ export function TickStrip({ pct, n, tall, tint = PROGRESS }: { pct: number; n: n
       ))}
     </span>
   );
-}
+});

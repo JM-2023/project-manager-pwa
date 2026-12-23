@@ -1,4 +1,4 @@
-import { accentOr, hue, PAGE_HUES, type Hue } from "./hue";
+import { PAGE_HUES, type Hue } from "./hue";
 
 /** The line icons Folio draws with: 24-unit paths, stroked in currentColor. */
 const PATHS = {
@@ -50,25 +50,19 @@ const MEANING: Partial<Record<IconName, Hue | "accent">> = {
   logout: "accent"
 };
 
-function strokeOf(name: IconName): string | undefined {
-  const m = MEANING[name];
-  if (!m) return undefined;
-  return m === "accent" ? accentOr("currentColor") : hue(m, "currentColor");
-}
-
 export function Icon({ name, size = 16, stroke = 1.9, className }: { name: IconName; size?: number; stroke?: number; className?: string }) {
   if (name === "more") {
     return (
       <svg className={className} viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
-        <circle cx="6" cy="12" r="1.5" />
-        <circle cx="12" cy="12" r="1.5" />
-        <circle cx="18" cy="12" r="1.5" />
+        <path d="M4.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M16.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0" />
       </svg>
     );
   }
+  const meaning = MEANING[name];
   return (
     <svg
-      className={className}
+      // The meaning's colour is a class (folio.css): lists hold hundreds of these.
+      className={meaning ? `f-i--${meaning}${className ? ` ${className}` : ""}` : className}
       viewBox="0 0 24 24"
       width={size}
       height={size}
@@ -78,7 +72,6 @@ export function Icon({ name, size = 16, stroke = 1.9, className }: { name: IconN
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      style={MEANING[name] ? { stroke: strokeOf(name) } : undefined}
     >
       <path d={PATHS[name]} />
     </svg>

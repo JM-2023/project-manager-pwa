@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Task } from "../lib/types";
 import { useDismiss } from "./controls";
-import { TaskRow, type RowContext } from "./TaskRow";
+import { TaskRow, type RowContext, type RowMenu } from "./TaskRow";
 
 /**
  * One list's row state: which row is open (one at a time), which row's menu
@@ -10,7 +10,7 @@ import { TaskRow, type RowContext } from "./TaskRow";
  */
 export function useRowController(order: string[]) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ id: string; kind: "more" | "project"; anchor: HTMLElement | null } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; kind: RowMenu; anchor: HTMLElement | null } | null>(null);
   const rowEls = useRef(new Map<string, HTMLElement>());
   const orderRef = useRef(order);
   orderRef.current = order;
@@ -70,7 +70,7 @@ export function useRowController(order: string[]) {
     if (el) rowEls.current.set(task.id, el);
     else rowEls.current.delete(task.id);
   }, []);
-  const onMenu = useCallback((task: Task | null, kind?: "more" | "project", anchor?: HTMLElement | null) => {
+  const onMenu = useCallback((task: Task | null, kind?: RowMenu, anchor?: HTMLElement | null) => {
     setMenu(task ? { id: task.id, kind: kind ?? "more", anchor: anchor ?? null } : null);
   }, []);
 

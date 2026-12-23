@@ -1,5 +1,6 @@
 import { hue, OUTPUT, pageHue } from "./hue";
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type TextareaHTMLAttributes } from "react";
+import { flushSync } from "react-dom";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type TextareaHTMLAttributes } from "react";
 import { formatDayLabel } from "../lib/dates";
 import { useSpringDisclosure } from "../lib/disclosure";
 import { getTaskImportance, getTaskProgress, type TaskImportance, type TaskProgress } from "../lib/progress";
@@ -14,7 +15,8 @@ import { doneTime, importanceChanges, progressChanges, rememberOpenProgress, tas
 export interface RowContext {
   projects: Project[];
   marks: Map<string, MarkKind>;
-  wide: boolean;
+  /** A phone's width: the open row asks for one thing at a time. */
+  small: boolean;
   showDate: boolean;
   /** The list is grouped by importance (or by project): the group's heading
    *  names it, so the row's meta leaves it out. */
@@ -32,18 +34,19 @@ export interface RowContext {
 
 export function useProjectLookup(projects: Project[], marks: Map<string, MarkKind>) {
   const { f } = useFolioStrings();
-  const names = new Map(projects.map((project) => [project.id, project.name]));
   return (projectId: string | null | undefined): { name: string; mark: MarkKind } => {
-    if (!projectId) return { name: f.noProject, mark: "none" };
-    return { name: names.get(projectId) ?? f.noProject, mark: names.has(projectId) ? marks.get(projectId) ?? "ink" : "none" };
+    const name = projectId ? projects.find((project) => project.id === projectId)?.name : undefined;
+    return name === undefined ? { name: f.noProject, mark: "none" } : { name, mark: marks.get(projectId!) ?? "ink" };
   };
 }
 
 /* ---------- a text field: a small label over the words; no rule at rest,
    and an ink line drawn from where you pressed while you write ---------- */
 
-function AutoText(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const ref = useRef<HTMLTextAreaElement | null>(null);
+/** As tall as its words. */
+export function AutoText({ fieldRef, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { fieldRef?: MutableRefObject<HTMLInputElement | HTMLTextAreaElement | null> }) {
+  const own = useRef<HTMLTextAreaElement | null>(null);
+  const ref = (fieldRef as MutableRefObject<HTMLTextAreaElement | null> | undefined) ?? own;
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -67,17 +70,22 @@ function AutoText(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 }
 
 function Field({
+  name,
   label,
   value,
   accent,
   placeholder,
+  arriving,
   onChange,
   onCommit
 }: {
+  name: DraftKey;
   label: string;
   value: string;
   accent?: boolean;
   placeholder?: string;
+  /** Just asked for (its "+" was tapped). */
+  arriving?: boolean;
   onChange: (value: string) => void;
   onCommit: () => void;
 }) {
@@ -86,7 +94,8 @@ function Field({
   const downX = useRef<number | null>(null);
   return (
     <label
-      className="f-fld"
+      className={arriving ? "f-fld f-fadein" : "f-fld"}
+      data-field={name}
       onPointerDown={(event) => {
         const r = event.currentTarget.getBoundingClientRect();
         downX.current = event.clientX - r.left;
@@ -124,6 +133,8 @@ function Field({
 
 /* ---------- the row ---------- */
 
+export type RowMenu = "more" | "project" | "imp";
+
 export interface TaskRowProps {
   task: Task;
   ctx: RowContext;
@@ -139,8 +150,8 @@ export interface TaskRowProps {
   rowRef: (task: Task, el: HTMLElement | null) => void;
   /** Overflow menu control from the list, so only one is open at a time. */
   menuOpen: boolean;
-  onMenu: (task: Task | null, kind?: "more" | "project", anchor?: HTMLElement | null) => void;
-  menuKind?: "more" | "project";
+  onMenu: (task: Task | null, kind?: RowMenu, anchor?: HTMLElement | null) => void;
+  menuKind?: RowMenu;
   menuAnchor?: HTMLElement | null;
 }
 
@@ -253,6 +264,21 @@ function TaskRowImpl({
     wasExpanded.current = expanded;
   }, [expanded, commit]);
 
+  // On a phone an open row shows what has been written; an empty field is a
+  // small "+", and tapping it brings the field with the cursor in it. The
+  // field has to be there within the tap, or iOS keeps its keyboard down.
+  // A field once shown stays until the row has shut, even emptied.
+  const [asked, setAsked] = useState<ReadonlySet<DraftKey>>(NO_FIELDS);
+  const kept = useRef(new Set<DraftKey>());
+  if (!disclosure.mounted) {
+    kept.current.clear();
+    if (asked.size) setAsked(NO_FIELDS);
+  }
+  function askField(key: DraftKey) {
+    flushSync(() => setAsked((current) => new Set(current).add(key)));
+    panelRef.current?.querySelector<HTMLTextAreaElement>(`[data-field="${key}"] textarea`)?.focus();
+  }
+
   function setProgress(value: TaskProgress) {
     if (value === pct) return;
     rememberOpenProgress(task, value);
@@ -309,7 +335,8 @@ function TaskRowImpl({
 
   const titleText = drafts.title.trim() || task.title || f.untitled;
   const titleColor = done ? "var(--f-muted)" : task.title ? "var(--f-text)" : "var(--f-muted)";
-  const strikeDelay = done ? dd + 260 : 0;
+  // Only while a change runs: a title at rest needs no style of its own.
+  const strikeDelay = done && change ? { transitionDelay: `${dd + 260}ms` } : undefined;
   const output = drafts.output;
   const blocker = drafts.blocker;
   const stamp = done ? doneTime(task) : "";
@@ -334,14 +361,15 @@ function TaskRowImpl({
     </span>
   );
 
-  const moreItems: MenuItem[] = [
+  // Built when the menu opens: a page holds a hundred rows and one menu.
+  const moreItems = (): MenuItem[] => [
     { label: f.row.copyPrev, icon: "copy", onSelect: () => ctx.onCopy(task, -1) },
     { label: f.row.copyNext, icon: "copy", onSelect: () => ctx.onCopy(task, 1) },
     { label: f.row.movePrev, icon: "movePrev", keys: "⌘←", separatorBefore: true, onSelect: () => ctx.onMove(task, -1) },
     { label: f.row.moveNext, icon: "moveNext", keys: "⌘→", onSelect: () => ctx.onMove(task, 1) },
     { label: f.row.delete, icon: "trash", keys: "⌫", danger: true, separatorBefore: true, onSelect: () => ctx.onDelete(task) }
   ];
-  const projectItems: MenuItem[] = [
+  const projectItems = (): MenuItem[] => [
     ...ctx.projects.map((p) => ({
       label: p.name,
       mark: ctx.marks.get(p.id) ?? ("ink" as MarkKind),
@@ -361,12 +389,52 @@ function TaskRowImpl({
     }
   ];
 
+  const impItems = (): MenuItem[] =>
+    ([1, 2, 3, 4] as TaskImportance[]).map((i) => ({ label: f.imp[i], checked: i === imp, onSelect: () => setImportance(i) }));
+
   const pctNumber = (
-    <span className="f-row__pct f-num" aria-hidden="true" style={{ color: done || pct === 0 ? "var(--f-muted)" : "var(--f-text)" }}>
+    <span className={done || pct === 0 ? "f-row__pct f-num is-quiet" : "f-row__pct f-num"} aria-hidden="true">
       <Odometer value={pct} digits={1} />
       <span className="f-row__pctUnit">%</span>
     </span>
   );
+
+  const projectPick = (
+    <button
+      ref={projRef}
+      type="button"
+      className="f-btn f-tb f-prop__pick"
+      aria-haspopup="menu"
+      aria-expanded={menuOpen && menuKind === "project"}
+      onClick={() => (menuOpen && menuKind === "project" ? onMenu(null) : onMenu(task, "project", projRef.current))}
+    >
+      <Mark kind={project.mark} />
+      <span className="f-prop__name">{project.name}</span>
+      <Icon name="down" size={13} stroke={2} className="f-muted" />
+    </button>
+  );
+  const datePick = (
+    <label className="f-date">
+      <span>{dayLabel}</span>
+      <Icon name="down" size={13} stroke={2} className="f-muted" />
+      <input
+        type="date"
+        value={taskDay(task)}
+        aria-label={f.row.date}
+        onChange={(event) => {
+          if (event.target.value && event.target.value !== taskDay(task)) ctx.onUpdate(task, { start_date: event.target.value });
+        }}
+      />
+    </label>
+  );
+  const fields: Array<[DraftKey, string]> = [
+    ["output", f.row.output],
+    ["blocker", f.row.blocker],
+    ["next", f.row.nextStep],
+    ["notes", f.row.notes]
+  ];
+  for (const [key] of fields) if (drafts[key].trim() || asked.has(key)) kept.current.add(key);
+  const unasked = fields.filter(([key]) => !kept.current.has(key));
 
   // What came of the day and what is in the way, under the title: they fold
   // away as the fields that hold them open.
@@ -383,7 +451,7 @@ function TaskRowImpl({
       onPointerEnter={ctx.onPointRow ? (event) => event.pointerType === "mouse" && ctx.onPointRow?.(task.id) : undefined}
       onPointerLeave={ctx.onPointRow ? (event) => event.pointerType === "mouse" && ctx.onPointRow?.(null) : undefined}
       data-task-id={task.id}
-      style={{ animation: flashToken ? `f-flash${flashToken % 2 ? "A" : "B"} 1400ms ease-out 200ms` : undefined }}
+      style={flashToken ? { animation: `f-flash${flashToken % 2 ? "A" : "B"} 1400ms ease-out 200ms` } : undefined}
     >
       <div className="f-row__main">
         <Ring pct={pct} change={change} onToggle={toggleDone} />
@@ -418,13 +486,9 @@ function TaskRowImpl({
               onClick={() => onToggleExpand(task)}
             >
               <span className={unrolled.current ? "f-row__ttl" : "f-row__ttlShut"}>
-                <span className="f-row__titleText" style={{ color: titleColor, transitionDelay: `${strikeDelay}ms` }}>
+                <span className={`f-row__titleText${done ? " is-done" : task.title ? "" : " is-blank"}`} style={strikeDelay}>
                   {titleText}
-                  <span
-                    className="f-row__strike"
-                    aria-hidden="true"
-                    style={{ transform: `scaleX(${done ? 1 : 0})`, transformOrigin: done ? "left" : "right", transitionDelay: `${strikeDelay}ms` }}
-                  />
+                  <span className="f-row__strike" aria-hidden="true" style={strikeDelay} />
                 </span>
               </span>
               {meta}
@@ -435,14 +499,14 @@ function TaskRowImpl({
               <span className="f-row__snippet">
                 {output.trim() ? (
                   <span className="f-row__sn">
-                    <span className="f-dot" style={{ background: hue(OUTPUT, "var(--f-muted)") }} />
+                    <span className="f-dot f-dot--out" />
                     <span className="f-ellipsis">
                       {f.row.outShort} · {output}
                     </span>
                   </span>
                 ) : null}
                 {blocker.trim() ? (
-                  <span className="f-row__sn" style={{ color: "var(--f-accent)" }}>
+                  <span className="f-row__sn f-accent">
                     <span className="f-dot" />
                     <span className="f-ellipsis">
                       {f.row.blockShort} · {blocker}
@@ -481,74 +545,82 @@ function TaskRowImpl({
       {disclosure.mounted ? (
         <div ref={panelRef} id={detailId} className="f-row__more">
           <div className="f-row__detail">
-            <div className="f-row__props f-row__part">
-              <div className="f-prop f-prop--progress">
-                <span className="f-lab">{f.row.progress}</span>
+            {ctx.small ? (
+              <div className="f-row__quick f-row__part">
                 <div className="f-prop__cells">
                   <Cells pct={pct} change={change} onPick={setProgress} />
                 </div>
+                <div className="f-row__picks">
+                  <button
+                    type="button"
+                    className="f-btn f-tb f-prop__pick"
+                    aria-haspopup="menu"
+                    aria-label={`${f.row.importance} ${f.imp[imp]}`}
+                    aria-expanded={menuOpen && menuKind === "imp"}
+                    onClick={(event) => (menuOpen && menuKind === "imp" ? onMenu(null) : onMenu(task, "imp", event.currentTarget))}
+                  >
+                    <ImpLabel imp={imp} token={impToken} />
+                    <Icon name="down" size={13} stroke={2} className="f-muted" />
+                  </button>
+                  {projectPick}
+                  {datePick}
+                </div>
               </div>
-              <div className="f-prop f-prop--imp">
-                <span className="f-lab">{f.row.importance}</span>
-                <UnderlineRadio
-                  ariaLabel={f.row.importance}
-                  value={imp}
-                  itemWidth={0}
-                  onChange={(value) => setImportance(value as TaskImportance)}
-                  options={([1, 2, 3, 4] as TaskImportance[]).map((i) => ({ id: i, label: f.imp[i] }))}
-                />
-              </div>
-              <div className="f-prop">
-                <span className="f-lab">{f.row.project}</span>
-                <button
-                  ref={projRef}
-                  type="button"
-                  className="f-btn f-tb f-prop__pick"
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen && menuKind === "project"}
-                  onClick={() => (menuOpen && menuKind === "project" ? onMenu(null) : onMenu(task, "project", projRef.current))}
-                >
-                  <Mark kind={project.mark} />
-                  <span className="f-prop__name">{project.name}</span>
-                  <Icon name="down" size={13} stroke={2} className="f-muted" />
-                </button>
-              </div>
-              <div className="f-prop">
-                <span className="f-lab">{f.row.date}</span>
-                <label className="f-date">
-                  <span>{dayLabel}</span>
-                  <Icon name="down" size={13} stroke={2} className="f-muted" />
-                  <input
-                    type="date"
-                    value={taskDay(task)}
-                    aria-label={f.row.date}
-                    onChange={(event) => {
-                      if (event.target.value && event.target.value !== taskDay(task)) ctx.onUpdate(task, { start_date: event.target.value });
-                    }}
+            ) : (
+              <div className="f-row__props f-row__part">
+                <div className="f-prop f-prop--progress">
+                  <span className="f-lab">{f.row.progress}</span>
+                  <div className="f-prop__cells">
+                    <Cells pct={pct} change={change} onPick={setProgress} />
+                  </div>
+                </div>
+                <div className="f-prop f-prop--imp">
+                  <span className="f-lab">{f.row.importance}</span>
+                  <UnderlineRadio
+                    ariaLabel={f.row.importance}
+                    value={imp}
+                    itemWidth={0}
+                    onChange={(value) => setImportance(value as TaskImportance)}
+                    options={([1, 2, 3, 4] as TaskImportance[]).map((i) => ({ id: i, label: f.imp[i] }))}
                   />
-                </label>
+                </div>
+                <div className="f-prop">
+                  <span className="f-lab">{f.row.project}</span>
+                  {projectPick}
+                </div>
+                <div className="f-prop">
+                  <span className="f-lab">{f.row.date}</span>
+                  {datePick}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="f-row__fields f-row__part">
-              {(
-                [
-                  ["output", f.row.output],
-                  ["blocker", f.row.blocker],
-                  ["next", f.row.nextStep],
-                  ["notes", f.row.notes]
-                ] as Array<[DraftKey, string]>
-              ).map(([key, label]) => (
-                <Field
-                  key={key}
-                  label={label}
-                  value={drafts[key]}
-                  accent={key === "blocker"}
-                  placeholder={key === "blocker" ? f.row.blockerPh : undefined}
-                  onChange={(value) => set(key, value)}
-                  onCommit={commit}
-                />
-              ))}
+              {fields
+                .filter(([key]) => !ctx.small || kept.current.has(key))
+                .map(([key, label]) => (
+                  <Field
+                    key={key}
+                    name={key}
+                    label={label}
+                    value={drafts[key]}
+                    accent={key === "blocker"}
+                    placeholder={key === "blocker" ? f.row.blockerPh : undefined}
+                    arriving={asked.has(key)}
+                    onChange={(value) => set(key, value)}
+                    onCommit={commit}
+                  />
+                ))}
+              {ctx.small && unasked.length ? (
+                <div className="f-row__ask">
+                  {unasked.map(([key, label]) => (
+                    <button key={key} type="button" className="f-btn f-tb f-press" aria-label={label} onClick={() => askField(key)}>
+                      <Icon name="plus" size={14} stroke={2.2} />
+                      {f.row.add[key as keyof typeof f.row.add]}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
 
             <div className="f-row__foot f-row__part">
@@ -583,15 +655,17 @@ function TaskRowImpl({
       {menuOpen && menuAnchor ? (
         <Menu
           anchor={menuAnchor}
-          label={menuKind === "project" ? f.row.project : f.row.actions}
-          items={menuKind === "project" ? projectItems : moreItems}
-          width={menuKind === "project" ? 196 : 212}
-          align={menuKind === "project" ? "start" : "end"}
+          label={menuKind === "project" ? f.row.project : menuKind === "imp" ? f.row.importance : f.row.actions}
+          items={menuKind === "project" ? projectItems() : menuKind === "imp" ? impItems() : moreItems()}
+          width={menuKind === "project" ? 196 : menuKind === "imp" ? 148 : 212}
+          align={menuKind === "more" ? "end" : "start"}
           onClose={() => onMenu(null)}
         />
       ) : null}
     </div>
   );
 }
+
+const NO_FIELDS: ReadonlySet<DraftKey> = new Set();
 
 export const TaskRow = memo(TaskRowImpl);

@@ -75,13 +75,36 @@ export function catchAt(el: HTMLElement | null | undefined, text = "+1") {
   ).onfinish = () => p.remove();
 }
 
-/** A short fade-up for blocks that change in place (a new project's detail, a new period). */
-export function landIn(el: Element | null, index = 0) {
+/** Taller than this many windows, a block lands as the parts of it on screen. */
+const TALL = 1.5;
+
+/** The on-screen pieces of a tall block: down through its children until each
+ *  piece is about a window tall at most. */
+function piecesOnScreen(el: HTMLElement, out: HTMLElement[]): HTMLElement[] {
+  const r = el.getBoundingClientRect();
+  if (r.height === 0 || r.bottom < -8 || r.top > window.innerHeight + 8) return out;
+  const kids = Array.from(el.children).filter((kid): kid is HTMLElement => kid instanceof HTMLElement);
+  if (r.height <= window.innerHeight * TALL || kids.length === 0) out.push(el);
+  else kids.forEach((kid) => piecesOnScreen(kid, out));
+  return out;
+}
+
+/**
+ * A short fade-up for blocks that change in place (a new project's detail, a
+ * new period). A list many screens long lands as the pieces that are on
+ * screen, all on one clock: it looks the same as the whole block moving, but
+ * the browser isn't asked to turn ten thousand pixels into one moving layer,
+ * which held the next frame up long enough to see. `from` is where it comes
+ * from: a step into a project comes in from the right, and back from the left.
+ */
+export function landIn(el: Element | null, index = 0, from = "translateY(6px)") {
   if (!el || prefersReducedMotion() || !(el instanceof HTMLElement) || typeof el.animate !== "function") return;
-  el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], {
-    duration: 360,
-    delay: index * 40,
-    easing: "cubic-bezier(.22,1,.36,1)",
-    fill: "backwards"
-  });
+  for (const piece of piecesOnScreen(el, [])) {
+    piece.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: "none" }], {
+      duration: 360,
+      delay: index * 40,
+      easing: "cubic-bezier(.22,1,.36,1)",
+      fill: "backwards"
+    });
+  }
 }

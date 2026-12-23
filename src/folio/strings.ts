@@ -22,12 +22,15 @@ const zh = {
     error: "同步出错 · 查看详情",
     conflict: (n: number) => `${n} 处同步冲突`
   },
+  /** The compact summary's own words (Brief.tsx). */
+  brief: { more: "展开汇总", less: "收起汇总" },
   week: (n: number) => `第 ${n} 周`,
   dayWord: { today: "今天", yesterday: "昨天", tomorrow: "明天" },
   today: {
     rollover: "顺延未完成",
     rolloverShort: "顺延",
     addTask: "添加任务",
+    addShort: "添加",
     weighted: "加权推进",
     core: "核心任务进度",
     output: "有产出",
@@ -92,7 +95,8 @@ const zh = {
     placeholder: "新任务…",
     blockerPh: "没有就留空",
     outShort: "产出",
-    blockShort: "卡在"
+    blockShort: "卡在",
+    add: { output: "产出", blocker: "卡住", next: "下一步", notes: "备注" }
   },
   projects: {
     eyebrow: (active: number, archived: number) => [`${active}`, " 个进行中 · ", `${archived}`, " 个已归档"],
@@ -126,6 +130,7 @@ const zh = {
     actions: "项目操作",
     nameAria: "项目名称",
     listAria: "项目列表",
+    back: "返回项目列表",
     overviewAria: "项目总览",
     archivedDone: (name: string) => `已归档「${name}」`
   },
@@ -137,6 +142,10 @@ const zh = {
     weekTitle: (y: number, w: number) => [String(y), "年第", String(w), "周"],
     monthTitle: (y: number, mo: number) => [String(y), "年", String(mo), "月"],
     yearTitle: (y: number) => [String(y), "年"],
+    monthOnly: (mo: number) => [String(mo), "月"],
+    weekOnly: (w: number) => ["第", String(w), "周"],
+    dayOnly: (d: number) => `${d}日`,
+    yearOnly: (y: number) => `${y}年`,
     monthName: (mo: number) => `${mo}月`,
     summary: { weighted: "加权完成度", done: "完成率" },
     stats: ["任务", "完成", "有产出", "卡点"],
@@ -282,12 +291,14 @@ const en: FolioStrings = {
     error: "Sync Issue · See Details",
     conflict: (n) => `${n} Sync ${n === 1 ? "Conflict" : "Conflicts"}`
   },
+  brief: { more: "Show Full Summary", less: "Hide Full Summary" },
   week: (n) => `Week ${n}`,
   dayWord: { today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow" },
   today: {
     rollover: "Roll Over Unfinished",
     rolloverShort: "Roll Over",
     addTask: "Add Task",
+    addShort: "Add",
     weighted: "Weighted Progress",
     core: "Core Progress",
     output: "With Output",
@@ -351,7 +362,8 @@ const en: FolioStrings = {
     placeholder: "New task…",
     blockerPh: "Leave empty if none",
     outShort: "Output",
-    blockShort: "Blocked on"
+    blockShort: "Blocked on",
+    add: { output: "Output", blocker: "Blocked", next: "Next", notes: "Notes" }
   },
   projects: {
     eyebrow: (active, archived) => [`${active}`, " Active · ", `${archived}`, " Archived"],
@@ -385,6 +397,7 @@ const en: FolioStrings = {
     actions: "Project Actions",
     nameAria: "Project Name",
     listAria: "Projects",
+    back: "Back to Projects",
     overviewAria: "Project Overview",
     archivedDone: (name) => `Archived “${name}”`
   },
@@ -396,6 +409,10 @@ const en: FolioStrings = {
     weekTitle: (y, w) => ["Week ", String(w), ", ", String(y)],
     monthTitle: (y, mo) => [["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1] + " ", String(y)],
     yearTitle: (y) => [String(y)],
+    monthOnly: (mo) => [["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1]],
+    dayOnly: (d) => String(d),
+    weekOnly: (w) => ["Week ", String(w)],
+    yearOnly: (y) => String(y),
     monthName: (mo) => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1],
     summary: { weighted: "Weighted Completion", done: "Done Rate" },
     stats: ["Tasks", "Done", "Output", "Blocked"],

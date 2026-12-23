@@ -163,34 +163,30 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] .f-content { padding-left: 28px; }
 
 /* The phone: the page lifts aside over the drawer, as in Spectrum (lit
-   below, shaded above, the cast shadow between). The top row has no edge:
-   the ground comes down behind the button as the page goes under it
-   (--f-under, 0 to 1 with the scroll) and thins out to nothing. The short
-   transition carries it over a flick, a jump to the top or a page change. */
-[data-palette="glass"] .f-app--phone { --f-hang: 16px; }
-[data-palette="glass"] .f-topbar { margin-bottom: 6px; background: none; box-shadow: none; }
+   below, shaded above, the cast shadow between). What comes down behind the
+   buttons is glass. */
+[data-palette="glass"] .f-app--phone { --f-hang: 16px; --lead: 54px; }
+[data-palette="glass"] .f-app--phone .f-head--in { padding-left: calc(var(--lead) + 52px); }
 [data-palette="glass"] .f-topbar::before {
-  --fade: linear-gradient(to bottom, #000 0, rgb(0 0 0 / .94) 34%, rgb(0 0 0 / .74) 54%, rgb(0 0 0 / .4) 74%, rgb(0 0 0 / .13) 90%, transparent 100%);
-  content: "";
-  position: absolute;
-  inset: 0 0 -30px;
-  z-index: -1;
   background: color-mix(in srgb, var(--f-bg) 90%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  -webkit-mask-image: var(--fade);
-  mask-image: var(--fade);
-  opacity: var(--f-under, 0);
-  transform: translateY(calc((var(--f-under, 0) - 1) * 45%));
-  transition: opacity 260ms var(--f-out), transform 260ms var(--f-out);
-  pointer-events: none;
 }
 [data-palette="glass"] .f-topbar__menu { box-shadow: 0 1px 3px rgb(40 40 80 / calc(var(--f-under, 0) * .08)), 0 6px 18px rgb(40 40 80 / calc(var(--f-under, 0) * .1)); }
 [data-palette="glass"] .f-topbar__menu { width: 44px; height: 44px; margin-left: 0; border-radius: 999px; background: var(--f-surface); }
 [data-palette="glass"] .f-topbar__menu span { left: 14px; height: 2px; }
-[data-palette="glass"] .f-topbar__menu span:first-child { top: 17px; }
-[data-palette="glass"] .f-topbar__menu span:last-child { top: 25px; }
-[data-palette="glass"] .f-topbar .f-status { padding: 6px 11px; background: color-mix(in srgb, currentColor 10%, var(--f-bg)); font-size: 13px; font-weight: 500; }
+[data-palette="glass"] .f-topbar__menu span:nth-child(1) { top: 17px; }
+[data-palette="glass"] .f-topbar__menu span:nth-child(2) { top: 25px; }
+[data-palette="glass"] .f-topbar__back { width: 44px; height: 44px; border-radius: 999px; background: var(--f-surface); box-shadow: 0 1px 3px rgb(40 40 80 / calc(var(--f-under, 0) * .08)), 0 6px 18px rgb(40 40 80 / calc(var(--f-under, 0) * .1)); }
+[data-palette="glass"] .f-topbar__note { right: 2px; top: 2px; }
+[data-palette="glass"] .f-drawer .f-status { padding: 6px 14px; background: color-mix(in srgb, currentColor 10%, var(--f-bg)); font-weight: 500; }
+[data-palette="glass"] .f-app--phone .f-head .f-eyebrow { font-size: 13px; line-height: 17px; }
+[data-palette="glass"] .f-app--phone :is(.f-h1, .f-date-title) { font-size: 22px; line-height: 27px; letter-spacing: -.02em; }
+[data-palette="glass"] .f-app--phone .f-pdetail__name { font-size: 20px; line-height: 24px; letter-spacing: -.02em; }
+[data-palette="glass"] .f-app--phone .f-head__add { height: 44px; padding: 0 17px 0 14px; }
+@media (max-width: 359px) { [data-palette="glass"] .f-app--phone .f-head__add { width: 44px; padding: 0; } }
+@media (max-width: 399px) { html:lang(en)[data-palette="glass"] .f-app--phone .f-head__add { width: 44px; padding: 0; } }
+@media (min-width: 900px) and (max-width: 1199px) { [data-palette="glass"] .f-month { padding-inline: 14px; } }
 [data-palette="glass"] .f-drawer .f-nav__item { font-size: 17px; }
 [data-palette="glass"] .f-drawer__title .f-side__name { font-size: 20px; }
 
@@ -279,6 +275,17 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] .f-tick { width: 4px; border-radius: 2px; }
 [data-palette="glass"] .f-tick--thin { width: 2px; border-radius: 1px; }
 @container fband (max-width: 760px) { [data-palette="glass"] .f-tick { width: 3px; border-radius: 1.5px; } }
+/* The compact summary is the same white card; its sentence takes two lines. */
+[data-palette="glass"] .f-brief { border-radius: 26px; background: var(--f-surface); }
+[data-palette="glass"] .f-brief__num { font-weight: 700; letter-spacing: -.045em; }
+[data-palette="glass"] .f-brief .f-verdict { display: block; margin: 0; font-size: 16px; line-height: 21px; letter-spacing: -.01em; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; }
+[data-palette="glass"] .f-brief .f-verdict > .f-ellipsis { overflow: visible; white-space: normal; }
+[data-palette="glass"] :is(.f-brief__label, .f-brief__note) { font-size: 14px; }
+[data-palette="glass"] .f-brief__stat { font-size: 13px; }
+[data-palette="glass"] .f-brief__v { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+@container fbrief (min-width: 740px) {
+  [data-palette="glass"] .f-brief .f-verdict { font-size: 19px; line-height: 26px; }
+}
 [data-palette="glass"] .f-ruler__marks { font-size: 12px; }
 [data-palette="glass"] .f-strip > span { border-radius: 1px; }
 
@@ -288,7 +295,8 @@ html[data-palette="glass"][data-theme="dark"] {
 [data-palette="glass"] .f-tasks { margin-top: 6px; }
 [data-palette="glass"] .f-tasks__bar { padding: 0 0 2px; }
 [data-palette="glass"] .f-tasks__count, [data-palette="glass"] .f-tasks__count .f-num { font-size: 14px; }
-[data-palette="glass"] .f-tasks__actions { padding: 8px 0 2px; }
+[data-palette="glass"] .f-tasks__by { min-height: 44px; margin-left: -10px; padding: 0 10px; border-radius: 999px; }
+[data-palette="glass"] .f-app--phone .f-tasks__bar :is(.f-ob, .f-inkb) { height: 44px; padding: 0 15px 0 12px; }
 [data-palette="glass"] .f-tgroup { padding-top: 16px; }
 [data-palette="glass"] .f-tgroup__head { min-height: 32px; padding: 0 var(--f-hang) 6px; font-size: 13.5px; }
 [data-palette="glass"] .f-tgroup__name { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
@@ -347,7 +355,10 @@ html[data-palette="glass"][data-theme="dark"] {
   /* The plane gives the words more air here, and they start under the ring's own edge. */
   [data-palette="glass"] .f-row { margin-block: calc(var(--disclose) * 6px); }
   [data-palette="glass"] .f-row::before { inset: 0 6px; }
-  [data-palette="glass"] .f-row__detail { padding: 2px 18px 12px calc(var(--f-hang) + 4px); }
+  [data-palette="glass"] .f-row__detail { padding: 2px 18px 10px calc(var(--f-hang) + 4px); }
+  [data-palette="glass"] .f-row__picks .f-date { margin: 0; height: 40px; }
+  [data-palette="glass"] .f-row__picks .f-prop__pick { max-width: 100%; margin-inline: 0; min-height: 40px; }
+  [data-palette="glass"] .f-row__ask .f-tb { font-size: 15px; }
   [data-palette="glass"] .f-row__foot { gap: 2px; margin-inline: -12px -8px; }
   :root:lang(en)[data-palette="glass"] .f-prop .f-uradio { margin-left: -9px; }
   :root:lang(en)[data-palette="glass"] .f-prop .f-uradio > button { padding: 0 9px; }
@@ -541,67 +552,43 @@ html[data-palette="glass"] .passcode-overlay .passcode-cancel { border-radius: 9
 
 /* ---------- narrow windows and phones ---------- */
 
-@media (min-width: 900px) and (max-width: 1199px) {
-  [data-palette="glass"] .f-projects__side { width: 100%; }
+[data-palette="glass"] .f-projects > .f-projects__side { width: auto; margin-inline: 0; }
+@media (max-width: 1199px) {
+  [data-palette="glass"] .f-calendar__layout { gap: 16px; }
 }
 @media (max-width: 899px) {
-  [data-palette="glass"] .f-h1 { font-size: 34px; line-height: 40px; }
-  [data-palette="glass"] .f-date-title { font-size: 34px; }
   html[data-palette="glass"] { scroll-padding-bottom: 96px; }
-  [data-palette="glass"] .f-band { padding: 20px 20px 18px; gap: 12px; border-radius: 26px; }
-  [data-palette="glass"] .f-band__top { position: static; }
-  [data-palette="glass"] .f-band__mid { min-height: 0; }
-  [data-palette="glass"] .f-band .f-band__hero { font-size: 84px; margin: -8px 0 -8px -3px; }
-  [data-palette="glass"] .f-band__caption { font-size: 12px; }
   [data-palette="glass"] .f-today__arrows { height: 44px; }
   [data-palette="glass"] .f-today__arrows .f-ib { width: 40px; height: 40px; }
   [data-palette="glass"] .f-today__arrows .f-today__now { height: 40px; padding: 0 4px; }
-  [data-palette="glass"] .f-band__pct { font-size: 26px; }
-  [data-palette="glass"] .f-band__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-bottom: 0; }
   [data-palette="glass"] .f-ruler .f-tick { width: 2px; border-radius: 1px; }
-  [data-palette="glass"] .f-tasks__actions .f-ob, [data-palette="glass"] .f-tasks__actions .f-inkb { height: 46px; }
   [data-palette="glass"] :is(.f-tgroup .f-list, .f-group__rows, .f-otable, .f-plist, .f-log, .f-cday, .f-igroup, .f-sec__rows) { border-radius: 22px; }
-  [data-palette="glass"] :is(.f-projects__layout, .f-calendar__layout) { gap: 14px; }
-  [data-palette="glass"] .f-projects__side { width: 100%; }
-  [data-palette="glass"] :is(.f-psum, .f-csum) { padding: 20px; border-radius: 26px; }
-  [data-palette="glass"] .f-psum .f-verdict { font-size: 22px; }
-  [data-palette="glass"] .f-psum__stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  [data-palette="glass"] .f-calendar__layout { gap: 14px; }
   [data-palette="glass"] .f-newtask { padding: 8px 8px 8px var(--f-hang); }
   [data-palette="glass"] :is(.f-month, .f-year) { padding: 12px 10px 14px; border-radius: 26px; }
-  [data-palette="glass"] .f-month__legend { margin: 12px 8px 0; }
   [data-palette="glass"] :is(.f-dcell, .f-glide--day) { border-radius: 12px; }
   [data-palette="glass"] .f-dcell__v { font-size: 11px; }
   [data-palette="glass"] :is(.f-wcol, .f-wcol__ground, .f-wcols .f-glide) { border-radius: 14px; }
-  [data-palette="glass"] .f-wcol__task { font-size: 11px; }
   [data-palette="glass"] :is(.f-yday > span, .f-yday.has-day::before) { border-radius: 1px; }
   [data-palette="glass"] .f-yday.has-day::before { width: 2px; margin-left: -1px; }
-  /* Twenty ticks fill a phone's column solid; every other one still reads. */
-  [data-palette="glass"] .f-wcol .f-microticks > span:nth-child(odd) { display: none; }
   [data-palette="glass"] .f-dcell__d.is-today { min-width: 24px; height: 24px; }
   /* A phone's week column is 48px wide: today's dot has to stay clear of the ring around it. */
   [data-palette="glass"] .f-wcol .f-dcell__d.is-today { min-width: 22px; height: 22px; margin: 0 -1px 0 -2px; font-size: 12px; }
-  /* English runs longer: both switchers, and the week beside its arrows, still fit one line. */
-  html:lang(en)[data-palette="glass"] .f-calendar .f-date-title { font-size: 29px; }
-  html:lang(en)[data-palette="glass"] .f-calendar__segs { gap: 6px; }
-  html:lang(en)[data-palette="glass"] .f-calendar__segs .f-seg > button { padding-inline: 7px; font-size: 13px; }
+  /* English runs longer: both switchers still fit one line. */
+  html:lang(en)[data-palette="glass"] .f-calendar__segs .f-seg > button { font-size: 13px; }
   [data-palette="glass"] :is(.f-irow__title, .f-irow__note, .f-igroup__add .f-in, .f-plist__new .f-in, .f-newtask .f-in) { font-size: 16px; }
   [data-palette="glass"] .f-irow__tools { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; padding: 0; }
 }
 
-/* Under a finger every control answers over 44px, however small it is drawn:
-   the extra reach is invisible and moves nothing. */
-@media (max-width: 899px), (pointer: coarse) {
-  [data-palette="glass"] :is(.f-seg > button, .f-uradio > button, .f-tb, .f-minib, .f-tool, .f-cell) { position: relative; }
-  [data-palette="glass"] :is(.f-seg > button, .f-uradio > button, .f-tb, .f-minib, .f-tool, .f-cell)::after { content: ""; position: absolute; inset: -6px 0; }
-  [data-palette="glass"] :is(.f-tb, .f-minib)::after { inset: -7px -4px; }
-  [data-palette="glass"] .f-tool::after { inset: -6px -5px; }
-  [data-palette="glass"] .f-cell::after { inset: -5px -1px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"])[data-palette="glass"] :is(.f-uradio__bar::before, .f-topbar::before) { transition-duration: 1ms; }
+  html:not([data-motion="full"])[data-palette="glass"] .f-uradio__bar::before { transition-duration: 1ms; }
+  html:not([data-motion="full"]) .f-topbar::before { transition-duration: 1ms; }
   html:not([data-motion="full"])[data-palette="glass"] :is(.f-menu, .f-toast, .f-sov__dlg, .confirm-sheet__panel) { animation-duration: 1ms !important; }
   html:not([data-motion="full"])[data-palette="glass"] .f-pin__slots > span { animation: none; }
 }
 html[data-motion="reduce"][data-palette="glass"] :is(.f-menu, .f-toast, .f-sov__dlg, .confirm-sheet__panel) { animation-duration: 1ms !important; }
 html[data-motion="reduce"][data-palette="glass"] .f-pin__slots > span { animation: none; }
+
+@media (max-width: 399px) {
+  html:lang(en)[data-palette="glass"] .f-sov__sort .f-seg > button { padding-inline: 8px; }
+}

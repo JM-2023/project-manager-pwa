@@ -2,7 +2,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import type { TaskImportance, TaskProgress } from "../lib/progress";
 import { buildSwatchMap, PROJECT_COLORS } from "../lib/projectColor";
 import type { Project } from "../lib/types";
-import { envelope, hue, hueSoft, outline, IMPORTANCE, PROGRESS, PROJECT_HUES, type Hue } from "./hue";
+import { envelope, hue, outline, PROGRESS, PROJECT_HUES, type Hue } from "./hue";
 import { useFolioStrings } from "./strings";
 
 /* ---------- a progress change, shared by the ring and the cells ---------- */
@@ -47,6 +47,8 @@ export function doneDelay(ch: ProgressChange | null): number {
   return (Math.abs(ch.to - ch.from) / 25) * STEP + 60;
 }
 
+const later = (ms: number): CSSProperties | undefined => (ms > 0 ? { transitionDelay: `${ms}ms` } : undefined);
+
 /* ---------- ring: four arcs, a disc and a tick ---------- */
 
 function arc(i: number): string {
@@ -56,6 +58,10 @@ function arc(i: number): string {
   return `M${f(13 + 10 * Math.cos(s))} ${f(13 + 10 * Math.sin(s))}A10 10 0 0 1 ${f(13 + 10 * Math.cos(e))} ${f(13 + 10 * Math.sin(e))}`;
 }
 const ARCS = [0, 1, 2, 3].map(arc);
+
+/* A row at rest carries no inline style: what a part looks like is a class
+   (folio.css), and only a change in flight writes its delays here. A project's
+   page draws a hundred of these rows in one frame. */
 
 export function Ring({
   pct,
@@ -74,36 +80,19 @@ export function Ring({
   const done = pct === 100;
   const dd = doneDelay(change);
   const svg = (
-    <svg viewBox="0 0 26 26" width={size} height={size} fill="none" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+    <svg className={done ? "is-done" : undefined} viewBox="0 0 26 26" width={size} height={size} fill="none" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
       {ARCS.map((d, i) => (
-        <path
-          key={i}
-          d={d}
-          style={{
-            stroke: pct >= (i + 1) * 25 ? hue(PROGRESS, "var(--f-ink)") : envelope(PROGRESS, "var(--f-line2)"),
-            transition: `stroke 200ms ${cellDelay(i + 1, change)}ms`
-          }}
-        />
+        <path key={i} d={d} className={pct >= (i + 1) * 25 ? "f-ring__arc is-on" : "f-ring__arc"} style={later(cellDelay(i + 1, change))} />
       ))}
-      <circle
-        cx="13"
-        cy="13"
-        r="11.1"
-        stroke="none"
-        style={{
-          fill: hue(PROGRESS, "var(--f-ink)"),
-          transformOrigin: "13px 13px",
-          transform: `scale(${done ? 1 : 0})`,
-          transition: `transform 380ms cubic-bezier(.3,1.55,.5,1) ${done ? dd + 40 : 0}ms`
-        }}
-      />
+      <circle className="f-ring__disc" cx="13" cy="13" r="11.1" stroke="none" style={done && change ? later(dd + 40) : undefined} />
       <path
+        className="f-ring__tick"
         d="M8.4 13.3l3 3 6.2-6.5"
         stroke="var(--f-onInk)"
         strokeWidth="2"
         strokeLinejoin="round"
         strokeDasharray="14"
-        style={{ strokeDashoffset: done ? 0 : 14, transition: `stroke-dashoffset 240ms cubic-bezier(.4,0,.2,1) ${done ? dd + 220 : 0}ms` }}
+        style={done && change ? later(dd + 220) : undefined}
       />
     </svg>
   );
@@ -122,9 +111,6 @@ export function Ring({
 }
 
 /* ---------- the four cells ---------- */
-
-/** A cell's corner: square-ish in Spectrum, round in Soft Glass. */
-const CELL_R = "var(--f-r-cell, 2px)";
 
 export function Cells({
   pct,
@@ -160,7 +146,7 @@ export function Cells({
   const tipJ = preview?.j ?? lastTip.current;
   return (
     <div
-      className="f-cells"
+      className={done ? "f-cells is-done" : "f-cells"}
       role="group"
       aria-label={f.row.progressGroup}
       onPointerLeave={() => preview && show(null, 0)}
@@ -168,33 +154,29 @@ export function Cells({
       <span
         className="f-cells__tip f-num"
         aria-hidden="true"
-        style={{ left: (tipJ - 1) * 24 + 12, opacity: preview ? 1 : 0, transform: `translateY(${preview ? 0 : 3}px)` }}
+        style={preview || tipJ !== 1 ? { left: (tipJ - 1) * 24 + 12, opacity: preview ? 1 : 0, transform: `translateY(${preview ? 0 : 3}px)` } : undefined}
       >
         {preview ? `→ ${preview.v}%` : ""}
       </span>
       {[1, 2, 3, 4].map((j) => {
         const now = pct >= j * 25;
         const next = preview === null ? now : preview.v >= j * 25;
-        const full = hue(PROGRESS, "var(--f-ink)");
-        const leaving = hueSoft(PROGRESS, 30, "var(--f-cellClear)");
-        const coming = hueSoft(PROGRESS, 55, "var(--f-cellFill)");
-        const bg = now && next ? full : now ? leaving : next ? coming : envelope(PROGRESS, "transparent");
-        const ring = now && next ? full : now ? leaving : next ? coming : outline("var(--f-line2)");
+        const state = now ? (next ? " is-on" : " is-leaving") : next ? " is-coming" : "";
         const target = (pct === j * 25 ? (j - 1) * 25 : j * 25) as TaskProgress;
         const delay = cellDelay(j, change);
-        const style: CSSProperties = {
-          margin: done ? "0" : "0 2px",
-          borderRadius: done ? (j === 1 ? `${CELL_R} 0 0 ${CELL_R}` : j === 4 ? `0 ${CELL_R} ${CELL_R} 0` : "0") : CELL_R,
-          background: bg,
-          boxShadow: `inset 0 0 0 1.25px ${ring}`,
-          animation: cellChanged(j, change) ? `f-cell${up ? "Up" : "Down"}${parity} 420ms cubic-bezier(.2,.8,.2,1) ${delay}ms both` : "none",
-          transition: `background-color 180ms ${delay}ms, box-shadow 180ms ${delay}ms, margin 260ms cubic-bezier(.5,0,.2,1) ${done ? dd : 0}ms, border-radius 260ms ${done ? dd : 0}ms`
-        };
+        const closing = done ? dd : 0;
+        const moving: CSSProperties | undefined =
+          delay || closing || cellChanged(j, change)
+            ? {
+                transitionDelay: `${delay}ms, ${delay}ms, ${closing}ms, ${closing}ms`,
+                animation: cellChanged(j, change) ? `f-cell${up ? "Up" : "Down"}${parity} 420ms cubic-bezier(.2,.8,.2,1) ${delay}ms both` : undefined
+              }
+            : undefined;
         return (
           <button
             key={j}
             type="button"
-            className="f-btn f-cell"
+            className={`f-btn f-cell${state}`}
             aria-label={f.row.progressCell(j * 25)}
             aria-pressed={now}
             onClick={() => {
@@ -210,7 +192,7 @@ export function Cells({
             }}
             onBlur={() => show(null, 0)}
           >
-            <span style={style} />
+            <span style={moving} />
           </button>
         );
       })}
@@ -246,15 +228,12 @@ export function ImpBars({ imp, token }: { imp: TaskImportance; token?: number })
   const n = 4 - imp;
   const parity = token && token % 2 ? "A" : "B";
   return (
-    <span className="f-impbars" aria-hidden="true">
+    <span className={`f-impbars f-impbars--${imp}`} aria-hidden="true">
       {[1, 2, 3].map((i) => (
         <span
           key={i}
-          style={{
-            height: [4.5, 7, 10][i - 1],
-            background: i <= n ? hue(IMPORTANCE[imp], "var(--f-ink)") : envelope(IMPORTANCE[imp], "var(--f-line2)"),
-            animation: token && i <= n ? `f-barRise${parity} 420ms cubic-bezier(.3,1.3,.5,1) ${(i - 1) * 60}ms both` : "none"
-          }}
+          className={i <= n ? "is-on" : undefined}
+          style={token && i <= n ? { animation: `f-barRise${parity} 420ms cubic-bezier(.3,1.3,.5,1) ${(i - 1) * 60}ms both` } : undefined}
         />
       ))}
     </span>
@@ -264,7 +243,7 @@ export function ImpBars({ imp, token }: { imp: TaskImportance; token?: number })
 export function ImpLabel({ imp, token }: { imp: TaskImportance; token?: number }) {
   const { f } = useFolioStrings();
   return (
-    <span className="f-imp" style={{ color: imp === 1 ? "var(--f-text)" : "var(--f-muted)" }}>
+    <span className={imp === 1 ? "f-imp is-core" : "f-imp"}>
       <ImpBars imp={imp} token={token} />
       {f.imp[imp]}
     </span>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, memo } from "react";
 import { ElasticBox } from "../lib/elastic";
 import type { TabId } from "../state/appStore";
 import { PAGE_HUES } from "./hue";
@@ -214,11 +214,12 @@ interface IconState {
   act: number;
   aV: number;
   aT: number;
+  attach: (el: HTMLCanvasElement | null) => void;
   pulse: number | null;
   t0: number;
 }
 
-export function FolioNav({
+export const FolioNav = memo(function FolioNav({
   current,
   onPick,
   counts,
@@ -310,7 +311,26 @@ export function FolioNav({
     let r = eng.icons.get(id);
     if (!r) {
       const on = id === current;
-      r = { id, el: null, hover: 0, hT: 0, act: on ? 1 : 0, aV: 0, aT: on ? 1 : 0, pulse: null, t0: 0 };
+      const made: IconState = {
+        id,
+        el: null,
+        // One callback for the icon's life, so it is drawn when it arrives and
+        // when it moves, not on every render: drawing reads the text colour,
+        // which made the browser work out the style of whatever page had just
+        // been put in, in the middle of putting it in.
+        attach: (el) => {
+          made.el = el;
+          if (el) paintIcon(made);
+        },
+        hover: 0,
+        hT: 0,
+        act: on ? 1 : 0,
+        aV: 0,
+        aT: on ? 1 : 0,
+        pulse: null,
+        t0: 0
+      };
+      r = made;
       eng.icons.set(id, r);
     }
     return r;
@@ -414,10 +434,7 @@ export function FolioNav({
             }}
           >
             <canvas
-              ref={(el) => {
-                r.el = el;
-                if (el) paintIcon(r);
-              }}
+              ref={r.attach}
               width={26}
               height={26}
               className="f-nav__icon"
@@ -433,4 +450,4 @@ export function FolioNav({
       })}
     </nav>
   );
-}
+});

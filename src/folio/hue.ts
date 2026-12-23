@@ -64,17 +64,7 @@ export function outline(base: string): string {
   return `color-mix(in srgb, transparent calc(var(--f-env) * 100%), ${base})`;
 }
 
-/** Like hue(), but the colourful side is the hue softened `amount`% into `over` (a preview, a soft fill). */
-export function hueSoft(h: Hue, amount: number, base: string, over = "var(--f-bg)"): string {
-  return `color-mix(in srgb, color-mix(in srgb, var(--f-h-${h}) ${amount}%, ${over}) calc(var(--f-chroma) * 100%), ${base})`;
-}
-
 /** The page's hue (--f-ph, folio.css). */
 export function pageHue(base: string): string {
   return `color-mix(in srgb, var(--f-ph) calc(var(--f-chroma) * 100%), ${base})`;
-}
-
-/** The hue to paint an accent role with; the accent itself is the skin's own. */
-export function accentOr(base: string): string {
-  return `color-mix(in srgb, var(--f-accent) calc(var(--f-chroma) * 100%), ${base})`;
 }

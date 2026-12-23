@@ -7,7 +7,7 @@ import type { NextIdea, Task } from "../lib/types";
 import type { TaskPageProps } from "../pages/pageProps";
 import type { SyncStatus, TabId } from "../state/appStore";
 import { FolioContext, type FolioShared } from "./context";
-import { prefersReducedMotion, useLayer, useWide } from "./controls";
+import { prefersReducedMotion, ROOMY, useLayer, useWide } from "./controls";
 import { FolioNav } from "./FolioNav";
 import { FolioToast, type UndoNotice } from "./FolioToast";
 import { Icon } from "./Icon";
@@ -26,9 +26,10 @@ export interface FolioAppProps {
   tab: TabId;
   /**
    * A nav pick (a reselect goes to the page's start). `leftAt` is where the old page was scrolled when the
-   * window itself can't say (the phone page is pinned while the drawer is out).
+   * window itself can't say (the phone page is pinned while the drawer is out). `atTop` forgets where the
+   * new tab was left: what it is about to show is something else.
    */
-  onNav: (tab: TabId, leftAt?: number) => void;
+  onNav: (tab: TabId, leftAt?: number, atTop?: boolean) => void;
   /** Where a tab was left, so the drawer can bring the page back there. */
   rememberedScroll: (tab: TabId) => number;
   pageProps: TaskPageProps;
@@ -70,15 +71,13 @@ function useSettled<T>(value: T, delay: number, immediate: (value: T) => boolean
 
 const showAtOnce = (kind: StatusKind) => kind === null || kind === "error" || kind === "conflict";
 
-function StatusLine({
-  status,
-  onSync,
-  onOpenSettings
-}: {
-  status: FolioAppProps["status"];
-  onSync: () => void;
-  onOpenSettings: () => void;
-}) {
+interface StatusNote {
+  kind: Exclude<StatusKind, null>;
+  syncing: boolean;
+  text: string;
+}
+
+function useStatusNote(status: FolioAppProps["status"]): StatusNote | null {
   const { f } = useFolioStrings();
   const offline = !status.online || status.syncStatus === "offline";
   const raw: StatusKind = status.error || status.syncStatus === "error"
@@ -103,6 +102,12 @@ function StatusLine({
           : syncing
             ? f.status.syncing
             : f.status.pending(status.pendingCount);
+  return { kind, syncing, text };
+}
+
+function StatusLine({ note, onSync, onOpenSettings }: { note: StatusNote | null; onSync: () => void; onOpenSettings: () => void }) {
+  if (!note) return null;
+  const { kind, syncing, text } = note;
   const accent = kind !== "pending";
   const action = kind === "error" || kind === "conflict" ? onOpenSettings : kind === "pending" ? onSync : undefined;
   const body = (
@@ -182,7 +187,28 @@ function useDrawer() {
 
 /* ---------- the shell ---------- */
 
-export function FolioApp(props: FolioAppProps) {
+/**
+ * The same values with every function given one identity for the app's life,
+ * always running the latest version. The app makes its handlers afresh on each
+ * render; passed on as they are, every row of every list would draw itself
+ * again whenever anything at all changed.
+ */
+function useSteadyHandlers<T extends object>(values: T): T {
+  const latest = useRef(values);
+  latest.current = values;
+  const [steady] = useState(() => {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(values)) {
+      if (typeof value === "function") out[key] = (...args: unknown[]) => (latest.current as Record<string, (...a: unknown[]) => unknown>)[key](...args);
+    }
+    return out as Partial<T>;
+  });
+  return { ...values, ...steady };
+}
+
+export function FolioApp(incoming: FolioAppProps) {
+  const steadyPage = useSteadyHandlers(incoming.pageProps);
+  const props = { ...useSteadyHandlers(incoming), pageProps: steadyPage };
   const { f, lang } = useFolioStrings();
   const wide = useWide();
   const today = useToday();
@@ -238,17 +264,20 @@ export function FolioApp(props: FolioAppProps) {
   );
 
   const marks = useMemo(() => buildMarkMap(pageProps.projects, pageProps.archivedProjects), [pageProps.projects, pageProps.archivedProjects]);
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
   const shared: FolioShared = useMemo(
     () => ({
       wide,
+      topSlot: wide ? null : topSlot,
       marks,
       offerUndo,
       purgeTask,
       navEl: (id: TabId) =>
         navRoot.current?.querySelectorAll<HTMLElement>(".f-nav__item")[["today", "projects", "calendar", "next", "search", "settings"].indexOf(id)] ?? null
     }),
-    [wide, marks, offerUndo, purgeTask]
+    [wide, topSlot, marks, offerUndo, purgeTask]
   );
+  const note = useStatusNote(status);
 
   const counts = useMemo(() => {
     let todayOpen = 0;
@@ -285,7 +314,9 @@ export function FolioApp(props: FolioAppProps) {
   function pickFromDrawer(id: TabId) {
     window.clearTimeout(pickTimer.current);
     if (id === tab) {
-      drawer.hide();
+      // Inside one project, Projects means the list of them.
+      const out = id === "projects" && stepOut();
+      drawer.hide(out ? { toY: 0 } : {});
       return;
     }
     // Search comes up at once, in the same tap, so a phone raises its keyboard.
@@ -327,12 +358,27 @@ export function FolioApp(props: FolioAppProps) {
     onNav("today");
     setSearchOpen(true);
   }, [tab, onNav]);
-  const nav = (id: TabId, leftAt?: number) => (id === "search" ? setSearchOpen(true) : onNav(id, leftAt));
   const { onFiltersChange } = pageProps;
+  const projectRef = useRef(pageProps.filters.projectId);
+  projectRef.current = pageProps.filters.projectId;
+  /** Where a project fills the page (no room beside the list): back to the list. False when there is nothing to leave. */
+  const stepOut = useCallback(() => {
+    if (!projectRef.current || window.matchMedia(ROOMY).matches) return false;
+    onFiltersChange({ projectId: "" });
+    return true;
+  }, [onFiltersChange]);
+  const nav = useCallback(
+    (id: TabId) => {
+      if (id === "search") setSearchOpen(true);
+      else if (id !== "projects" || tab !== "projects" || !stepOut()) onNav(id);
+    },
+    [onNav, stepOut, tab]
+  );
   const openProject = useCallback(
     (id: string) => {
+      const other = projectRef.current !== id && !window.matchMedia(ROOMY).matches;
       onFiltersChange({ projectId: id });
-      if (tab !== "projects") onNav("projects");
+      if (tab !== "projects") onNav("projects", undefined, other);
     },
     [onFiltersChange, onNav, tab]
   );
@@ -363,7 +409,7 @@ export function FolioApp(props: FolioAppProps) {
             </div>
             <FolioNav current={tab} onPick={nav} counts={counts} variant="side" />
             <span className="f-flex" />
-            <StatusLine status={status} onSync={onSync} onOpenSettings={settingsTab} />
+            <StatusLine note={note} onSync={onSync} onOpenSettings={settingsTab} />
           </aside>
           <div className="f-content">{page}</div>
           {searchLayer}
@@ -383,7 +429,9 @@ export function FolioApp(props: FolioAppProps) {
         onPick={pickFromDrawer}
         navRoot={navRoot}
         dateLine={`${formatDayLabel(today, lang)} ${weekdayShort(today, lang)}`}
-        topRight={<StatusLine status={status} onSync={onSync} onOpenSettings={settingsTab} />}
+        note={note}
+        statusLine={<StatusLine note={note} onSync={onSync} onOpenSettings={() => pickFromDrawer("settings")} />}
+        slotRef={setTopSlot}
       >
         {page}
       </PhoneShell>
@@ -421,7 +469,9 @@ function PhoneShell({
   onPick,
   navRoot,
   dateLine,
-  topRight,
+  note,
+  statusLine,
+  slotRef,
   children
 }: {
   drawer: ReturnType<typeof useDrawer>;
@@ -431,7 +481,10 @@ function PhoneShell({
   onPick: (tab: TabId) => void;
   navRoot: React.MutableRefObject<HTMLDivElement | null>;
   dateLine: string;
-  topRight: ReactNode;
+  note: StatusNote | null;
+  statusLine: ReactNode;
+  /** Beside the menu button: where a page puts its own way back. */
+  slotRef: (el: HTMLElement | null) => void;
   children: ReactNode;
 }) {
   const { f } = useFolioStrings();
@@ -534,6 +587,8 @@ function PhoneShell({
           </span>
         </div>
         <FolioNav current={tab} onPick={onPick} counts={counts} variant="drawer" enter={open} />
+        <span className="f-flex" />
+        {statusLine}
       </aside>
 
       <div className="f-stageWrap">
@@ -541,7 +596,7 @@ function PhoneShell({
         <div ref={stageRef} className="f-stage" style={stageStyle}>
           <div ref={innerRef} className="f-stage__inner" style={drawer.pinned ? { transform: `translateY(${-drawer.savedY.current}px)` } : undefined}>
             <div
-              className={`f-topbar${beneath > 0 ? " is-scrolled" : ""}`}
+              className="f-topbar"
               // Pinned, the page is shifted up by where it was scrolled; the
               // bar holds the spot it was stuck at.
               style={{ "--f-under": beneath, transform: pinnedY ? `translateY(${pinnedY}px)` : undefined } as React.CSSProperties}
@@ -549,15 +604,16 @@ function PhoneShell({
               <button
                 type="button"
                 className="f-btn f-topbar__menu f-press"
-                aria-label={f.openSidebar}
+                aria-label={note ? `${f.openSidebar} · ${note.text}` : f.openSidebar}
                 aria-expanded={open}
                 onClick={() => (open ? drawer.hide() : drawer.show())}
               >
                 <span />
                 <span />
+                {/* Something needs a look: a dot here, its words in the sidebar. */}
+                {note ? <i className={`f-topbar__note is-${note.kind}`} aria-hidden="true" /> : null}
               </button>
-              <span className="f-flex" />
-              {topRight}
+              <span ref={slotRef} className="f-topbar__slot" />
             </div>
             {children}
           </div>

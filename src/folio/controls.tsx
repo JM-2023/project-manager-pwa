@@ -375,17 +375,26 @@ export function Fold({ open, children, className }: { open: boolean; children: R
   );
 }
 
-/** Wide enough for the sidebar layout. */
-export function useWide(): boolean {
-  const query = "(min-width: 900px)";
-  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+export function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
     const media = window.matchMedia(query);
-    const update = () => setWide(media.matches);
+    const update = () => setMatches(media.matches);
+    update();
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
-  }, []);
-  return wide;
+  }, [query]);
+  return matches;
 }
+
+/** Wide enough for the sidebar layout. */
+export const useWide = () => useMedia("(min-width: 900px)");
+
+/** A phone's width: one column, a finger, and room for one thing at a time. */
+export const useSmall = () => useMedia("(max-width: 639px)");
+
+/** Room for a page's whole summary, and for a list beside what it opens. */
+export const ROOMY = "(min-width: 1200px)";
+export const useRoomy = () => useMedia(ROOMY);
 
 export const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

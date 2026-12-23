@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { formatDayLabel, todayDate, toDateInput, weekdayShort, addDays } from "../lib/dates";
 import {
   getTaskImportance,
@@ -14,8 +15,9 @@ import {
 import { NO_PROJECT_FILTER, newestFirst } from "../state/appStore";
 import type { Project, Task } from "../lib/types";
 import type { TaskPageProps } from "../pages/pageProps";
+import { Brief } from "./Brief";
 import { useFolio } from "./context";
-import { Fold, Menu, UnderlineRadio, prefersReducedMotion, type MenuItem } from "./controls";
+import { Fold, Menu, UnderlineRadio, useRoomy, useSmall, type MenuItem } from "./controls";
 import { Icon } from "./Icon";
 import { landIn } from "./motion";
 import { Odometer } from "./Odometer";
@@ -26,7 +28,8 @@ import { useFolioStrings } from "./strings";
 import { boxOf, useSelectionGlide } from "./useSelectionGlide";
 import { GroupedTaskList, useRowController, type TaskGroup } from "./TaskList";
 import { copyInput, shiftedDay } from "./taskOps";
-import type { RowContext } from "./TaskRow";
+import { AutoText, type RowContext } from "./TaskRow";
+import { useStepBack } from "./useStepBack";
 import { taskVerdict, Verdict, type VerdictText } from "./Verdict";
 
 interface Sum {
@@ -65,7 +68,10 @@ const STAT_TINTS: Array<string | undefined> = [undefined, hue(PROGRESS, "var(--f
 
 export function FolioProjects(props: TaskPageProps & { projectTaskCounts: ReadonlyMap<string, number> }) {
   const { f, lang } = useFolioStrings();
-  const { wide, marks, offerUndo, purgeTask } = useFolio();
+  const { wide, topSlot, marks, offerUndo, purgeTask } = useFolio();
+  // Without room for the list beside a project, they are two pages: the list, and one step in, the project.
+  const roomy = useRoomy();
+  const small = useSmall();
   const {
     projects,
     archivedProjects,
@@ -107,36 +113,49 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     () => newestFirst(single ? byProject.get(sel) ?? [] : openTasks),
     [single, sel, byProject, openTasks]
   );
-  const sum = sumOf(selTasks);
+  const sum = useMemo(() => sumOf(selTasks), [selTasks]);
 
   const select = useCallback((id: string) => onFiltersChange({ projectId: id }), [onFiltersChange]);
 
-  // Another project's detail lands in the way a page does.
+  // Another project's detail lands in the way a page does. One step in, the
+  // project comes from the right and the list back from the left, each at
+  // its own scroll: a project at its top, the list where it was left.
+  const pageRef = useRef<HTMLElement | null>(null);
   const detailRef = useRef<HTMLElement | null>(null);
-  const shown = useRef(sel);
+  const shown = useRef({ sel, roomy });
+  const listY = useRef(0);
   useLayoutEffect(() => {
-    if (shown.current === sel) return;
-    shown.current = sel;
-    const blocks = detailRef.current?.querySelectorAll(":scope > *");
-    blocks?.forEach((el, i) => landIn(el, Math.min(i, 4)));
-    // Stacked under the list (a phone, a narrow window), the new detail can start
-    // below the fold: bring its head up so the pick visibly lands.
-    const detail = detailRef.current;
-    if (detail?.parentElement && getComputedStyle(detail.parentElement).flexDirection === "column") {
-      if (detail.getBoundingClientRect().top > window.innerHeight - 160) {
-        detail.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
-      }
+    const was = shown.current;
+    shown.current = { sel, roomy };
+    if (was.sel === sel || was.roomy !== roomy) return;
+    if (roomy) {
+      detailRef.current?.querySelectorAll(":scope > *").forEach((el, i) => landIn(el, Math.min(i, 4)));
+      return;
     }
-  }, [sel]);
+    window.scrollTo({ top: sel ? 0 : listY.current, behavior: "instant" });
+    const from = !was.sel ? "translateX(24px)" : sel ? undefined : "translateX(-24px)";
+    pageRef.current?.querySelectorAll(":scope > *").forEach((el, i) => landIn(el, from ? 0 : Math.min(i, 4), from));
+  }, [sel, roomy]);
+  const enter = useCallback(
+    (id: string) => {
+      listY.current = window.scrollY;
+      select(id);
+    },
+    [select]
+  );
+  const back = useStepBack(!roomy, sel, select);
 
   /* ---------- the list: rows and the sliding selection slab ---------- */
 
-  const listRows: Array<{ id: string; name: string; mark: MarkKind; s: Sum }> = [
-    { id: "", name: f.projects.all, mark: "all", s: sumOf(openTasks) },
-    ...projects.map((p) => ({ id: p.id, name: p.name, mark: marks.get(p.id) ?? ("ink" as MarkKind), s: sumOf(byProject.get(p.id) ?? []) })),
-    { id: NO_PROJECT_FILTER, name: f.noProject, mark: "none" as MarkKind, s: sumOf(byProject.get(NO_PROJECT_FILTER) ?? []) }
-  ];
-  const rowH = wide ? 76 : 68;
+  const listRows: Array<{ id: string; name: string; mark: MarkKind; s: Sum }> = useMemo(
+    () => [
+      { id: "", name: f.projects.all, mark: "all", s: sumOf(openTasks) },
+      ...projects.map((p) => ({ id: p.id, name: p.name, mark: marks.get(p.id) ?? ("ink" as MarkKind), s: sumOf(byProject.get(p.id) ?? []) })),
+      { id: NO_PROJECT_FILTER, name: f.noProject, mark: "none" as MarkKind, s: sumOf(byProject.get(NO_PROJECT_FILTER) ?? []) }
+    ],
+    [f, openTasks, projects, marks, byProject]
+  );
+  const rowH = roomy ? 76 : wide ? 64 : 68;
   // The highlight travels to the picked row the way the nav's pill does.
   const listRef = useRef<HTMLElement | null>(null);
   const glide = useSelectionGlide(sel || "all", () => boxOf(listRef.current?.querySelector<HTMLElement>('[aria-current="page"]')));
@@ -162,7 +181,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const moreRef = useRef<HTMLButtonElement | null>(null);
-  const nameRef = useRef<HTMLInputElement | null>(null);
+  const nameRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const [nameDraft, setNameDraft] = useState(selProject?.name ?? "");
   useEffect(() => setNameDraft(selProject?.name ?? ""), [selProject?.id, selProject?.name]);
   function commitName() {
@@ -235,7 +254,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     () => ({
       projects,
       marks,
-      wide,
+      small,
       showDate: false,
       // Inside one project its name on every row says nothing.
       hideProject: single,
@@ -245,7 +264,7 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
       onMove: moveTask,
       onCopy: copyTask
     }),
-    [projects, marks, wide, single, onUpdateTask, onDeleteTask, moveTask, copyTask]
+    [projects, marks, small, single, onUpdateTask, onDeleteTask, moveTask, copyTask]
   );
 
   const today = todayDate();
@@ -330,147 +349,352 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
     return latest ? { before: v.moving, name: latest.name, after: v.close } : null;
   };
 
+  const nameKeys = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.currentTarget.blur();
+    } else if (event.key === "Escape") {
+      setNameDraft(selProject?.name ?? "");
+      window.setTimeout(() => nameRef.current?.blur(), 0);
+    }
+  };
+
+  /* ---------- the parts, laid out below for the room there is ---------- */
+
+  const verdict = single ? taskVerdict(selTasks, f, f.untitled) : overviewVerdict();
+  const stats = [sum.n, sum.done, sum.out, sum.blk].map((value, i) => ({
+    label: f.projects.stats[i],
+    value,
+    color: i === 3 && value > 0 ? "var(--f-accent)" : value > 0 ? STAT_TINTS[i] : undefined
+  }));
+  const hueStyle = detailHue ? ({ "--f-ph": `var(--f-h-${detailHue})`, "--f-phi": `var(--f-hi-${detailHue})` } as CSSProperties) : undefined;
+
+  const eyebrowLine = (
+    <span className="f-eyebrow">
+      <span className="f-num f-eyebrow__num">
+        <Odometer value={projects.length} digits={1} />
+      </span>
+      {eyebrow[1]}
+      <span className="f-num f-eyebrow__num">
+        <Odometer value={archivedProjects.length} digits={1} />
+      </span>
+      {eyebrow[3]}
+    </span>
+  );
+  const list = (
+    <nav
+      ref={listRef}
+      className="f-plist f-glideHost"
+      aria-label={f.projects.listAria}
+      style={{ "--f-ph": `var(--f-h-${markHue(detailMark) ?? "blue"})` } as CSSProperties}
+    >
+      <span ref={glide} className="f-glide" aria-hidden="true" />
+      {(roomy ? listRows : listRows.slice(1)).map((row) => {
+        const on = row.id === sel;
+        return (
+          <button
+            key={row.id || "all"}
+            type="button"
+            className="f-btn f-prow f-press2"
+            aria-current={on ? "page" : undefined}
+            style={{ height: rowH }}
+            onClick={() => (roomy ? select(row.id) : enter(row.id))}
+          >
+            <Mark kind={row.mark} size={10} />
+            <span className="f-prow__text">
+              <span className="f-prow__line">
+                <span className="f-prow__name" style={{ fontWeight: on ? 700 : 600 }}>
+                  {row.name}
+                </span>
+                <span className="f-prow__meta">
+                  <span>{f.projects.tasksN(row.s.n)}</span>
+                  {row.s.blk ? (
+                    <span className="f-accent">
+                      <span className="f-dot f-dot--sm" />
+                      {f.projects.blockedN(row.s.blk)}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+              <TickStrip pct={row.s.w} n={wide ? 40 : 30} tall={12} tint={markHue(row.mark) ?? PROGRESS} />
+            </span>
+            <span className="f-num f-prow__pct">
+              <Odometer value={row.s.w} digits={1} />
+              <span className="f-unit">%</span>
+            </span>
+          </button>
+        );
+      })}
+      <label className="f-plist__new">
+        <Icon name="plus" size={16} className="f-muted" />
+        <input
+          ref={newRef}
+          className="f-in"
+          value={newName}
+          placeholder={f.projects.namePh}
+          aria-label={f.projects.namePh}
+          onChange={(event) => setNewName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              createProject();
+            } else if (event.key === "Escape") {
+              setNewName("");
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="f-btn f-minib f-press"
+          onClick={createProject}
+          disabled={!newName.trim()}
+          style={{ opacity: newName.trim() ? 1 : 0, transform: `scale(${newName.trim() ? 1 : 0.9})` }}
+        >
+          {f.projects.create}
+        </button>
+      </label>
+    </nav>
+  );
+  const archive = archivedProjects.length ? (
+    <div className="f-arch">
+      <button type="button" className="f-btn f-arch__toggle f-press2" aria-expanded={archOpen} onClick={() => setArchOpen((v) => !v)}>
+        <span className="f-flex f-left">{f.projects.archived}</span>
+        <span className="f-num">
+          <Odometer value={archivedProjects.length} digits={1} />
+        </span>
+        <span className="f-arch__chev" style={{ transform: `rotate(${archOpen ? 180 : 0}deg)` }}>
+          <Icon name="down" size={15} />
+        </span>
+      </button>
+      <Fold open={archOpen}>
+        {archivedProjects.map((p: Project) => (
+          <div key={p.id} className="f-arch__row">
+            <Mark kind={marks.get(p.id) ?? "ink"} size={10} />
+            <span className="f-arch__text">
+              <span>{p.name}</span>
+              <span className="f-muted f-small">{f.projects.archivedRow(projectTaskCounts.get(p.id) ?? 0)}</span>
+            </span>
+            <button
+              type="button"
+              className="f-btn f-tb f-press"
+              title={f.projects.restoreTitle}
+              onClick={() => {
+                onUnarchiveProject(p);
+                select(p.id);
+              }}
+            >
+              {f.projects.restore}
+            </button>
+          </div>
+        ))}
+      </Fold>
+    </div>
+  ) : null;
+  const more = (
+    <>
+      {selProject ? (
+        <button
+          ref={moreRef}
+          type="button"
+          className="f-btn f-ib f-press"
+          aria-label={f.projects.actions}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => {
+            setConfirmDelete(false);
+            setMenuOpen((v) => !v);
+          }}
+        >
+          <Icon name="more" size={17} />
+        </button>
+      ) : null}
+      {menuOpen && selProject ? (
+        <Menu
+          anchor={moreRef.current}
+          label={f.projects.actions}
+          items={menuItems}
+          width={216}
+          align="end"
+          onClose={() => {
+            setMenuOpen(false);
+            setConfirmDelete(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+  const ruler = (
+    <Ruler
+      value={sum.w}
+      contrib={contrib}
+      preview={null}
+      liftChunk={liftChunk}
+      focusChunk={hovChunk}
+      hover={rh}
+      onHover={setRh}
+      ariaLabel={`${f.projects.weighted} ${sum.w}%`}
+    />
+  );
+  const mix = (
+    <div className="f-mix">
+      <span>{f.projects.mix}</span>
+      <div className="f-mix__bar">
+        {sum.mix.map((n, i) => (
+          <span key={i} style={{ flexGrow: mixTotal ? n : 0, background: MIX_COLORS[i] }} />
+        ))}
+      </div>
+      {sum.mix.map((n, i) => (
+        <span key={i} className="f-mix__key">
+          <span className="f-mark" style={{ width: 8, height: 8, background: MIX_COLORS[i] }} />
+          {f.imp[(i + 1) as TaskImportance]}
+          <span className="f-num f-text">{n}</span>
+        </span>
+      ))}
+    </div>
+  );
+  const taskSection = (
+    <section className="f-ptasks" aria-label={f.projects.tasks}>
+      {roomy ? (
+        <div className="f-ptasks__head">
+          <span className="f-h3">{f.projects.tasks}</span>
+          <span className="f-small f-muted">{f.projects.tasksSub}</span>
+        </div>
+      ) : null}
+      <div className="f-newtask">
+        <span className="f-newtask__icon">
+          <Icon name="plus" size={16} />
+        </span>
+        <input
+          className="f-in"
+          value={taskTitle}
+          placeholder={wide ? f.projects.newTaskPh(detailName) : f.projects.newTaskShort}
+          aria-label={f.projects.newTaskPh(detailName)}
+          onChange={(event) => setTaskTitle(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              createTask();
+            } else if (event.key === "Escape") {
+              setTaskTitle("");
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        {wide ? (
+          <UnderlineRadio
+            ariaLabel={f.row.importance}
+            value={taskImp}
+            onChange={(value) => setTaskImp(value as TaskImportance)}
+            options={([1, 2, 3, 4] as TaskImportance[]).map((i) => ({ id: i, label: f.imp[i] }))}
+          />
+        ) : null}
+        <button type="button" className="f-btn f-ob f-press" onClick={createTask} disabled={!taskTitle.trim()}>
+          {f.projects.createTask}
+        </button>
+      </div>
+      {/* Keyed: another project's rows go in as one built piece, not one by one among the old. */}
+      <div key={sel} className="f-ptasks__list">
+        <GroupedTaskList groups={groups} ctx={ctx} controller={controller} flash={flash} hoverId={rulerHover} />
+      </div>
+    </section>
+  );
+  const newButton = (focus: boolean) => (
+    <button
+      type="button"
+      className="f-btn f-inkb f-press f-head__add"
+      aria-label={f.projects.newProject}
+      onClick={() => {
+        newRef.current?.focus({ preventScroll: focus });
+        newRef.current?.scrollIntoView({ block: focus ? "center" : "nearest", behavior: "smooth" });
+      }}
+    >
+      <Icon name="plus" size={16} stroke={2.2} />
+      <span>{f.projects.newProject}</span>
+    </button>
+  );
+
+  if (!roomy && !single) {
+    return (
+      <main ref={pageRef} className="page-content f-page f-projects">
+        <header className="f-head">
+          <div className="f-head__text">
+            {eyebrowLine}
+            <h1 className="f-h1">{f.nav.projects}</h1>
+          </div>
+          <span className="f-flex" />
+          {newButton(true)}
+        </header>
+        <Brief name="projects" value={sum.w} label={f.projects.weighted} valueLabel={`${f.projects.weighted} ${sum.w}%`} verdict={verdict} stats={stats} ruler={ruler}>
+          {mix}
+        </Brief>
+        <div className="f-projects__side">
+          {list}
+          {archive}
+        </div>
+      </main>
+    );
+  }
+
+  if (!roomy) {
+    const backButton = (
+      <button type="button" className="f-btn f-topbar__back f-press f-fadein" aria-label={f.projects.back} onClick={back}>
+        <Icon name="left" size={18} stroke={2.2} />
+      </button>
+    );
+    return (
+      <main ref={pageRef} className="page-content f-page f-projects" style={hueStyle} aria-label={detailName}>
+        <header className="f-head f-head--in">
+          {wide ? backButton : topSlot ? createPortal(backButton, topSlot) : null}
+          <Mark kind={detailMark} size={12} />
+          {selProject ? (
+            <AutoText
+              fieldRef={nameRef}
+              className="f-in f-pdetail__name"
+              value={nameDraft}
+              aria-label={f.projects.nameAria}
+              // One line of words, however many lines it takes to show them.
+              onChange={(event) => setNameDraft(event.target.value.replace(/\s*\n\s*/g, " "))}
+              onBlur={commitName}
+              onKeyDown={nameKeys}
+            />
+          ) : (
+            <h1 className="f-pdetail__name">{detailName}</h1>
+          )}
+          {more}
+        </header>
+        <Brief
+          name="project"
+          value={sum.w}
+          label={f.projects.weighted}
+          valueLabel={`${f.projects.weighted} ${sum.w}%`}
+          verdict={verdict}
+          stats={stats}
+          ruler={ruler}
+        >
+          {mix}
+          {meta ? <p className="f-brief__foot">{meta}</p> : null}
+        </Brief>
+        {taskSection}
+      </main>
+    );
+  }
+
   return (
-    <main className="page-content f-page f-projects">
+    <main ref={pageRef} className="page-content f-page f-projects">
       <header className="f-head">
         <div className="f-head__text">
-          <span className="f-eyebrow">
-            <span className="f-num f-eyebrow__num">
-              <Odometer value={projects.length} digits={1} />
-            </span>
-            {eyebrow[1]}
-            <span className="f-num f-eyebrow__num">
-              <Odometer value={archivedProjects.length} digits={1} />
-            </span>
-            {eyebrow[3]}
-          </span>
+          {eyebrowLine}
           <h1 className="f-h1">{f.nav.projects}</h1>
         </div>
         <span className="f-flex" />
-        <button
-          type="button"
-          className="f-btn f-inkb f-press"
-          onClick={() => {
-            newRef.current?.focus();
-            newRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-          }}
-        >
-          <Icon name="plus" size={16} stroke={2.2} />
-          {f.projects.newProject}
-        </button>
+        {newButton(false)}
       </header>
 
       <div className="f-projects__layout">
         <div className="f-projects__side">
-          <nav
-            ref={listRef}
-            className="f-plist f-glideHost"
-            aria-label={f.projects.listAria}
-            style={{ "--f-ph": `var(--f-h-${markHue(detailMark) ?? "blue"})` } as CSSProperties}
-          >
-            <span ref={glide} className="f-glide" aria-hidden="true" />
-            {listRows.map((row) => {
-              const on = row.id === sel;
-              return (
-                <button
-                  key={row.id || "all"}
-                  type="button"
-                  className="f-btn f-prow f-press2"
-                  aria-current={on ? "page" : undefined}
-                  style={{ height: rowH }}
-                  onClick={() => select(row.id)}
-                >
-                  <Mark kind={row.mark} size={10} />
-                  <span className="f-prow__text">
-                    <span className="f-prow__line">
-                      <span className="f-prow__name" style={{ fontWeight: on ? 700 : 600 }}>
-                        {row.name}
-                      </span>
-                      <span className="f-prow__meta">
-                        <span>{f.projects.tasksN(row.s.n)}</span>
-                        {row.s.blk ? (
-                          <span className="f-accent">
-                            <span className="f-dot f-dot--sm" />
-                            {f.projects.blockedN(row.s.blk)}
-                          </span>
-                        ) : null}
-                      </span>
-                    </span>
-                    <TickStrip pct={row.s.w} n={wide ? 40 : 30} tall={12} tint={markHue(row.mark) ?? PROGRESS} />
-                  </span>
-                  <span className="f-num f-prow__pct">
-                    <Odometer value={row.s.w} digits={1} />
-                    <span className="f-unit">%</span>
-                  </span>
-                </button>
-              );
-            })}
-            <label className="f-plist__new">
-              <Icon name="plus" size={16} className="f-muted" />
-              <input
-                ref={newRef}
-                className="f-in"
-                value={newName}
-                placeholder={f.projects.namePh}
-                aria-label={f.projects.namePh}
-                onChange={(event) => setNewName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    createProject();
-                  } else if (event.key === "Escape") {
-                    setNewName("");
-                    event.currentTarget.blur();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="f-btn f-minib f-press"
-                onClick={createProject}
-                disabled={!newName.trim()}
-                style={{ opacity: newName.trim() ? 1 : 0, transform: `scale(${newName.trim() ? 1 : 0.9})` }}
-              >
-                {f.projects.create}
-              </button>
-            </label>
-          </nav>
-
-          {archivedProjects.length ? (
-            <div className="f-arch">
-              <button type="button" className="f-btn f-arch__toggle f-press2" aria-expanded={archOpen} onClick={() => setArchOpen((v) => !v)}>
-                <span className="f-flex f-left">{f.projects.archived}</span>
-                <span className="f-num">
-                  <Odometer value={archivedProjects.length} digits={1} />
-                </span>
-                <span className="f-arch__chev" style={{ transform: `rotate(${archOpen ? 180 : 0}deg)` }}>
-                  <Icon name="down" size={15} />
-                </span>
-              </button>
-              <Fold open={archOpen}>
-                {archivedProjects.map((p: Project) => (
-                  <div key={p.id} className="f-arch__row">
-                    <Mark kind={marks.get(p.id) ?? "ink"} size={10} />
-                    <span className="f-arch__text">
-                      <span>{p.name}</span>
-                      <span className="f-muted f-small">{f.projects.archivedRow(projectTaskCounts.get(p.id) ?? 0)}</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="f-btn f-tb f-press"
-                      title={f.projects.restoreTitle}
-                      onClick={() => {
-                        onUnarchiveProject(p);
-                        select(p.id);
-                      }}
-                    >
-                      {f.projects.restore}
-                    </button>
-                  </div>
-                ))}
-              </Fold>
-            </div>
-          ) : null}
+          {list}
+          {archive}
         </div>
 
         <section
@@ -478,61 +702,25 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
           className="f-projects__detail"
           aria-label={detailName}
           // One project open: its page takes the project's own hue.
-          style={detailHue ? ({ "--f-ph": `var(--f-h-${detailHue})`, "--f-phi": `var(--f-hi-${detailHue})` } as CSSProperties) : undefined}
+          style={hueStyle}
         >
           <div className="f-pdetail__head">
             <Mark kind={detailMark} size={14} />
             {selProject ? (
               <input
-                ref={nameRef}
+                ref={nameRef as RefObject<HTMLInputElement>}
                 className="f-in f-pdetail__name"
                 value={nameDraft}
                 aria-label={f.projects.nameAria}
                 onChange={(event) => setNameDraft(event.target.value)}
                 onBlur={commitName}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    event.currentTarget.blur();
-                  } else if (event.key === "Escape") {
-                    setNameDraft(selProject.name);
-                    window.setTimeout(() => nameRef.current?.blur(), 0);
-                  }
-                }}
+                onKeyDown={nameKeys}
               />
             ) : (
               <span className="f-pdetail__name">{detailName}</span>
             )}
             <span className="f-muted f-small f-pdetail__meta">{meta}</span>
-            {selProject ? (
-              <button
-                ref={moreRef}
-                type="button"
-                className="f-btn f-ib f-press"
-                aria-label={f.projects.actions}
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                onClick={() => {
-                  setConfirmDelete(false);
-                  setMenuOpen((v) => !v);
-                }}
-              >
-                <Icon name="more" size={17} />
-              </button>
-            ) : null}
-            {menuOpen && selProject ? (
-              <Menu
-                anchor={moreRef.current}
-                label={f.projects.actions}
-                items={menuItems}
-                width={216}
-                align="end"
-                onClose={() => {
-                  setMenuOpen(false);
-                  setConfirmDelete(false);
-                }}
-              />
-            ) : null}
+            {more}
           </div>
 
           <div className="f-psum f-inkzone">
@@ -545,45 +733,24 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                 </div>
               </div>
               <div className="f-psum__stats">
-                <Verdict text={single ? taskVerdict(selTasks, f, f.untitled) : overviewVerdict()} />
-                {[sum.n, sum.done, sum.out, sum.blk].map((v, i) => (
-                  <div key={i} className="f-psum__stat">
-                    <span className="f-small f-muted">{f.projects.stats[i]}</span>
-                    <span className="f-num f-psum__v" style={{ color: i === 3 && v > 0 ? "var(--f-accent)" : v > 0 ? STAT_TINTS[i] : undefined }}>
-                      <Odometer value={v} digits={1} />
+                <Verdict text={verdict} />
+                {stats.map((s) => (
+                  <div key={s.label} className="f-psum__stat">
+                    <span className="f-small f-muted">{s.label}</span>
+                    <span className="f-num f-psum__v" style={{ color: s.color }}>
+                      <Odometer value={s.value} digits={1} />
                     </span>
                   </div>
                 ))}
               </div>
             </div>
-            <Ruler
-              value={sum.w}
-              contrib={contrib}
-              preview={null}
-              liftChunk={liftChunk}
-              focusChunk={hovChunk}
-              hover={rh}
-              onHover={setRh}
-              ariaLabel={`${f.projects.weighted} ${sum.w}%`}
-            />
-            <div className="f-mix">
-              <span>{f.projects.mix}</span>
-              <div className="f-mix__bar">
-                {sum.mix.map((n, i) => (
-                  <span key={i} style={{ flexGrow: mixTotal ? n : 0, background: MIX_COLORS[i] }} />
-                ))}
-              </div>
-              {sum.mix.map((n, i) => (
-                <span key={i} className="f-mix__key">
-                  <span className="f-mark" style={{ width: 8, height: 8, background: MIX_COLORS[i] }} />
-                  {f.imp[(i + 1) as TaskImportance]}
-                  <span className="f-num f-text">{n}</span>
-                </span>
-              ))}
-            </div>
+            {ruler}
+            {mix}
           </div>
 
-          {!single ? (
+          {single ? (
+            taskSection
+          ) : (
             <section className="f-otable" aria-label={f.projects.overviewAria}>
               <div className="f-orow f-orow--head" aria-hidden="true">
                 {f.projects.tableHead.map((h) => (
@@ -612,48 +779,6 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
                   </button>
                 );
               })}
-            </section>
-          ) : (
-            <section className="f-ptasks" aria-label={f.projects.tasks}>
-              <div className="f-ptasks__head">
-                <span className="f-h3">{f.projects.tasks}</span>
-                <span className="f-small f-muted">{f.projects.tasksSub}</span>
-              </div>
-              <div className="f-newtask">
-                <span className="f-newtask__icon">
-                  <Icon name="plus" size={16} />
-                </span>
-                <input
-                  className="f-in"
-                  value={taskTitle}
-                  placeholder={wide ? f.projects.newTaskPh(detailName) : f.projects.newTaskShort}
-                  aria-label={f.projects.newTaskPh(detailName)}
-                  onChange={(event) => setTaskTitle(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                      event.preventDefault();
-                      createTask();
-                    } else if (event.key === "Escape") {
-                      setTaskTitle("");
-                      event.currentTarget.blur();
-                    }
-                  }}
-                />
-                {wide ? (
-                  <UnderlineRadio
-                    ariaLabel={f.row.importance}
-                    value={taskImp}
-                    onChange={(value) => setTaskImp(value as TaskImportance)}
-                    options={([1, 2, 3, 4] as TaskImportance[]).map((i) => ({ id: i, label: f.imp[i] }))}
-                  />
-                ) : null}
-                <button type="button" className="f-btn f-ob f-press" onClick={createTask} disabled={!taskTitle.trim()}>
-                  {f.projects.createTask}
-                </button>
-              </div>
-              <div className="f-ptasks__list">
-                <GroupedTaskList groups={groups} ctx={ctx} controller={controller} flash={flash} hoverId={rulerHover} />
-              </div>
             </section>
           )}
         </section>

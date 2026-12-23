@@ -6,6 +6,8 @@ import type { MarkKind } from "./progressParts";
 export interface FolioShared {
   /** Sidebar layout (≥ 900 px) rather than the phone drawer. */
   wide: boolean;
+  /** Beside the phone's menu button, in the row that stays: a page's own way back goes here (null on the sidebar layout). */
+  topSlot: HTMLElement | null;
   marks: Map<string, MarkKind>;
   /** Offer one action to take back from the undo bar. */
   offerUndo: (message: string, undo: () => void, settle?: () => void) => void;

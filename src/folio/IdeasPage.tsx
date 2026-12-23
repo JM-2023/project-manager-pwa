@@ -404,9 +404,9 @@ export function FolioIdeas(props: TaskPageProps & { initialIdeaId: string | null
           <h1 className="f-h1">{f.nav.next}</h1>
         </div>
         <span className="f-flex" />
-        <button type="button" className="f-btn f-inkb f-press" onClick={newGroup}>
+        <button type="button" className="f-btn f-inkb f-press f-head__add" aria-label={f.ideas.newGroup} onClick={newGroup}>
           <Icon name="plus" size={16} stroke={2.2} />
-          {f.ideas.newGroup}
+          <span>{f.ideas.newGroup}</span>
         </button>
       </header>
 

@@ -26,13 +26,15 @@ import { useToday } from "../lib/useToday";
 import type { Task } from "../lib/types";
 import type { TaskPageProps } from "../pages/pageProps";
 import { useFolio } from "./context";
-import { Seg } from "./controls";
+import { Brief } from "./Brief";
+import { Seg, useRoomy } from "./controls";
 import { Icon } from "./Icon";
 import { Odometer } from "./Odometer";
 import { Stable } from "./Stable";
+import { Ruler } from "./Ruler";
 import { envelope, hue, IMPORTANCE, OUTPUT, PROGRESS } from "./hue";
 import { ImpLabel, Mark, markHue, MiniCells, type MarkKind } from "./progressParts";
-import { useFolioStrings } from "./strings";
+import { useFolioStrings, type FolioStrings } from "./strings";
 import { isoWeek } from "./TodayPage";
 import { boxOf, useSelectionGlide } from "./useSelectionGlide";
 
@@ -58,7 +60,16 @@ const STAT_TINTS: Array<string | undefined> = [undefined, hue(PROGRESS, "var(--f
 // The week's columns: a recorded day becomes a plane that deepens with its value.
 const heat = (v: number, has: boolean) =>
   has ? `color-mix(in srgb, ${INK_PROGRESS} ${(3 + v * 0.075).toFixed(2)}%, var(--f-plane))` : "var(--f-heat0, transparent)";
+const noHover = () => undefined;
 const OUTPUT_DOT = hue(OUTPUT, "var(--f-muted)");
+
+/** A day of the year as one tick, as tall as the day went. */
+const yearTick = (rec: boolean, v: number, chosen: boolean, i: number) => ({
+  height: rec ? Math.max(4, Math.round(v * 0.28)) : 2,
+  background: chosen ? "var(--f-now, var(--f-accent))" : rec ? INK_PROGRESS : envelope(PROGRESS, "var(--f-line2)"),
+  opacity: chosen || !rec ? 1 : 0.35 + v / 150,
+  transitionDelay: `${i * 6}ms`
+});
 
 function microTicks(v: number, n: number, tall: number, on: boolean) {
   const filled = Math.round(v / (100 / n));
@@ -74,9 +85,37 @@ function microTicks(v: number, n: number, tall: number, on: boolean) {
   ));
 }
 
+/** What came of a task and what is in its way, under its name in the day's list. */
+function DayNote({ task, f }: { task: Task; f: FolioStrings }) {
+  const out = worklogOutput(task);
+  const blk = worklogBlocker(task);
+  if (!out && !blk) return null;
+  return (
+    <span className="f-row__snippet">
+      {out ? (
+        <span className="f-row__sn">
+          <span className="f-dot f-dot--out" />
+          <span className="f-ellipsis">
+            {f.row.outShort} · {out}
+          </span>
+        </span>
+      ) : null}
+      {blk ? (
+        <span className="f-row__sn f-accent">
+          <span className="f-dot" />
+          <span className="f-ellipsis">
+            {f.row.blockShort} · {blk}
+          </span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string) => void; initialDate?: string | null }) {
   const { f, lang } = useFolioStrings();
   const { wide, marks } = useFolio();
+  const roomy = useRoomy();
   const { tasks, projects, archivedProjects, onOpenDay, initialDate } = props;
   const today = useToday();
   const [view, setViewState] = useState<View>(readView);
@@ -255,6 +294,8 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
   const titleSub = view === "week" ? `${md(range.start)} – ${md(range.end)}` : "";
   const rangeText =
     view === "month" ? `${md(range.start)} – ${md(range.end)}` : view === "week" ? `${md(range.start)} – ${md(range.end)}` : `${f.calendar.monthName(1)} – ${f.calendar.monthName(12)}`;
+  // A phone's title is the period alone; the line over it says which year's, or which days'.
+  const shortParts: Array<string | number> = view === "month" ? f.calendar.monthOnly(mo) : view === "week" ? f.calendar.weekOnly(isoWeek(range.start)) : titleParts;
   const titleLine = (parts: Array<string | number>, sub: string) => (
     <>
       <span className="f-date-title__main">
@@ -281,6 +322,9 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
       : view === "week"
         ? monthsToReserve.map((m) => titleLine(f.calendar.weekTitle(y, 53), `${f.calendar.monthDay(m, 28)} – ${f.calendar.monthDay(m, 28)}`))
         : [];
+  const shortRange =
+    range.start.slice(0, 7) === range.end.slice(0, 7) ? `${md(range.start)} – ${f.calendar.dayOnly(Number(range.end.slice(8, 10)))}` : titleSub;
+  const shortEyebrow = view === "month" ? f.calendar.yearOnly(y) : view === "week" ? shortRange : `${f.dayWord.today} ${md(today)}`;
   const eyebrow = `${f.dayWord.today} ${md(today)} · ${weekdayShort(today, lang)} · ${f.week(isoWeek(today))}`;
   const swapAnim = swap ? `f-swap${swap % 2 ? "A" : "B"} 380ms cubic-bezier(.22,1,.36,1) both` : undefined;
   const swapStyle = { animation: swapAnim, ["--sx" as string]: `${dir * 22}px` };
@@ -308,13 +352,134 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
   );
   const dayMark = <span ref={glide} className="f-glide f-glide--day" aria-hidden="true" />;
 
+  /* ---------- the year's months ---------- */
+
+  const months =
+    view !== "year"
+      ? []
+      : Array.from({ length: 12 }, (_, m) => {
+          const m0 = addMonths(range.start, m);
+          const days = eachDayInRange(m0, endOfMonth(m0));
+          return {
+            m0,
+            days,
+            list: days.filter((d) => d <= today).flatMap((d) => buckets.get(d) ?? []),
+            isCur: m0.slice(0, 7) === today.slice(0, 7),
+            openMonth: () => {
+              setViewState("month");
+              setAnchor(m0);
+              setDir(0);
+              setSwap((s) => s + 1);
+            }
+          };
+        });
+  const bare = (month: (typeof months)[number]) => !month.isCur && month.list.length === 0;
+
+  /* ---------- the period in numbers ---------- */
+
+  const stats = [S.taskCount, S.doneCount, S.outputCount, S.blockedCount].map((value, i) => ({
+    label: f.calendar.stats[i],
+    value,
+    color: i === 3 && value > 0 ? "var(--f-accent)" : value > 0 ? STAT_TINTS[i] : undefined
+  }));
+  const change =
+    S.taskCount || prevStats.taskCount ? (
+      <span className="f-csum__delta" style={{ color: delta < 0 ? "var(--f-accent)" : "var(--f-muted)" }}>
+        {f.calendar.vsLast[view]} {delta >= 0 ? "+" : "−"}
+        {Math.abs(delta)}
+        {f.calendar.pt}
+      </span>
+    ) : null;
+  const details = (
+    <>
+      <div className="f-csum__lines">
+        <div>
+          <span className="f-muted">{f.calendar.activeDays}</span>
+          <span>
+            <span className="f-num">
+              <Odometer value={activeDays.length} digits={1} />
+            </span>
+            <span className="f-muted"> {f.calendar.days(activeDays.length)}</span>
+          </span>
+        </div>
+        <div>
+          <span className="f-muted">{f.calendar.best}</span>
+          <span>
+            {best ? (
+              <>
+                <span className="f-num">{best.v}</span>
+                <span className="f-muted">% · {best.label}</span>
+              </>
+            ) : (
+              <span className="f-muted">—</span>
+            )}
+          </span>
+        </div>
+        <div>
+          <span className="f-muted">{f.calendar.streak}</span>
+          <span>
+            <span className="f-num">
+              <Odometer value={streak.cur} digits={1} />
+            </span>
+            <span className="f-muted">
+              {" "}
+              {f.calendar.days(streak.cur)} · {lang === "zh" ? "最长" : "best"} {streak.longest}
+            </span>
+          </span>
+        </div>
+      </div>
+      <div className="f-csum__mix">
+        <span className="f-small f-muted">{f.calendar.mix}</span>
+        <div className="f-mix__bar">
+          {mix.map((band, i) => (
+            <span
+              key={band.importance}
+              style={{ flexGrow: S.taskCount ? band.taskCount : 0, background: IMP_COLORS[i] }}
+            />
+          ))}
+        </div>
+        <div className="f-csum__mixkeys">
+          {mix.map((band, i) => (
+            <span key={band.importance}>
+              <span className="f-mark" style={{ width: 7, height: 7, background: IMP_COLORS[i] }} />
+              {f.imp[band.importance as TaskImportance]}
+              <span className="f-num f-text">{band.taskCount}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+      {focus.length ? (
+        <div className="f-csum__projs">
+          <span className="f-small f-muted">{f.calendar.projects}</span>
+          {focus.map((row) => (
+            <div key={row.id} className="f-csum__proj">
+              <span className="f-csum__pname">
+                <Mark kind={row.id === "none" ? "none" : marks.get(row.id) ?? "ink"} />
+                <span className="f-ellipsis">{row.name}</span>
+              </span>
+              <span className="f-csum__track">
+                <span
+                  style={{
+                    width: `${Math.round(row.weightShare)}%`,
+                    background: hue(row.id === "none" ? "slate" : markHue(marks.get(row.id) ?? "ink") ?? PROGRESS, "var(--f-ink)")
+                  }}
+                />
+              </span>
+              <span className="f-num f-small">{Math.round(row.weightShare)}%</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
     <main className="page-content f-page f-calendar" onKeyDown={onKeyDown}>
       <header className="f-head">
         <div className="f-head__text">
-          <span className="f-eyebrow">{eyebrow}</span>
+          <span className="f-eyebrow">{wide ? eyebrow : shortEyebrow}</span>
           <h1 className="f-date-title" aria-label={titleParts.join("")}>
-            <Stable ghosts={titleGhosts}>{titleLine(titleParts, titleSub)}</Stable>
+            {wide ? <Stable ghosts={titleGhosts}>{titleLine(titleParts, titleSub)}</Stable> : titleLine(shortParts, "")}
           </h1>
         </div>
         <div className="f-today__arrows">
@@ -341,21 +506,21 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
           <Seg
             ariaLabel={f.calendar.viewAria}
             value={view}
-            itemWidth={wide ? 64 : 52}
+            itemWidth={wide ? 64 : 0}
             onChange={setView}
             options={(["week", "month", "year"] as View[]).map((id) => ({ id, label: f.calendar.views[id] }))}
           />
           <Seg
             ariaLabel={f.calendar.metricAria}
             value={metric}
-            itemWidth={wide ? 76 : 64}
+            itemWidth={wide ? 76 : 0}
             onChange={setMetric}
             options={(["weighted", "done"] as Metric[]).map((id) => ({ id, label: f.calendar.metrics[id] }))}
           />
         </div>
       </header>
 
-      <div className="f-calendar__layout">
+      <div className="f-calendar__layout" data-view={view}>
         <div className="f-calendar__main">
           {view === "month" ? (
             <section className="f-month" aria-label={f.calendar.views.month}>
@@ -368,6 +533,8 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
               </div>
               <div ref={(el) => { gridRef.current = el; }} className="f-month__grid f-glideHost" style={swapStyle} key={`m${range.start}`}>
                 {monthGridWeeks(anchor)
+                  // The empty sixth week keeps what stands beside the grid still; with the day right under it, it is only a gap.
+                  .filter((days) => roomy || days.some((day) => day.inMonth))
                   .flat()
                   .map(({ date, inMonth }, ci) => {
                     const list = inMonth ? dayList(date) : [];
@@ -420,16 +587,18 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                   })}
                 {dayMark}
               </div>
-              <div className="f-month__legend" aria-hidden="true">
-                <span>
-                  <span className="f-dot" style={{ background: OUTPUT_DOT }} />
-                  {f.calendar.hasOutput}
-                </span>
-                <span>
-                  <span className="f-dot" style={{ background: "var(--f-accent)" }} />
-                  {f.calendar.hasBlocker}
-                </span>
-              </div>
+              {wide ? (
+                <div className="f-month__legend" aria-hidden="true">
+                  <span>
+                    <span className="f-dot" style={{ background: OUTPUT_DOT }} />
+                    {f.calendar.hasOutput}
+                  </span>
+                  <span>
+                    <span className="f-dot" style={{ background: "var(--f-accent)" }} />
+                    {f.calendar.hasBlocker}
+                  </span>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
@@ -473,7 +642,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                         {microTicks(v, 20, 12, has)}
                       </span>
                       <span className="f-wcol__tasks">
-                        {list.slice(0, wide ? 6 : 3).map((task) => {
+                        {(wide ? list.slice(0, roomy ? 6 : 3) : []).map((task) => {
                           const pct = getTaskProgress(task);
                           return (
                             <span key={task.id} className="f-wcol__task">
@@ -484,6 +653,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                             </span>
                           );
                         })}
+                        {wide && !roomy && list.length > 3 ? <span className="f-num f-small f-muted">+{list.length - 3}</span> : null}
                       </span>
                     </button>
                     <span className="f-wcol__ground" aria-hidden="true" style={{ gridColumn: i + 1, background: heat(v, has) }} />
@@ -497,25 +667,57 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
           {view === "year" ? (
             <section className="f-year" aria-label={f.calendar.views.year} key={`y${range.start}`} style={swapStyle}>
               {/* A year is twelve rulers: a tick a day, as tall as the day went. */}
-              {Array.from({ length: 12 }, (_, m) => {
-                const m0 = addMonths(range.start, m);
-                const days = eachDayInRange(m0, endOfMonth(m0));
-                const list = days.filter((d) => d <= today).flatMap((d) => buckets.get(d) ?? []);
+              {months.map((month, m) => {
+                const { m0, days, list, isCur, openMonth } = month;
                 const has = list.length > 0;
                 const v = has ? val(statsForTasks(list)) : 0;
-                const isCur = m0.slice(0, 7) === today.slice(0, 7);
+                const label = `${f.calendar.monthName(m + 1)}${has ? ` ${v}%` : ""}`;
+                const total = (
+                  <span className="f-num f-ymonth__v" style={{ color: has ? (isCur ? "var(--f-text)" : "var(--f-muted)") : "var(--f-line2)" }}>
+                    {has ? `${v}%` : "—"}
+                  </span>
+                );
+                // A day's tick is too fine for a finger: on a phone the whole row is its month.
+                if (!wide) {
+                  // Months in a row with nothing in them share one line.
+                  if (bare(month)) {
+                    if (m > 0 && bare(months[m - 1])) return null;
+                    const run = months.slice(m);
+                    const end = run.findIndex((next) => !bare(next));
+                    return (
+                      <div key={m0} className="f-ybare">
+                        {run.slice(0, end < 0 ? undefined : end).map((next) => (
+                          <button key={next.m0} type="button" className="f-btn f-press2" onClick={next.openMonth}>
+                            {f.calendar.monthName(Number(next.m0.slice(5, 7)))}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  }
+                  return (
+                    <button key={m0} type="button" className={`f-btn f-ymonth f-press2${isCur ? " is-current" : ""}`} aria-label={label} onClick={openMonth}>
+                      <span className="f-ymonth__head">{f.calendar.monthName(m + 1)}</span>
+                      <span className="f-ymonth__ticks" aria-hidden="true">
+                        {days.map((d, di) => {
+                          const rec = dayList(d).length > 0 && d <= today;
+                          return (
+                            <span key={d} className={`f-yday${rec ? " has-day" : ""}`}>
+                              <span style={yearTick(rec, val(dayStats(d)), false, di)} />
+                            </span>
+                          );
+                        })}
+                      </span>
+                      {total}
+                    </button>
+                  );
+                }
                 return (
                   <div key={m0} className={`f-ymonth${isCur ? " is-current" : ""}`}>
                     <button
                       type="button"
                       className="f-btn f-ymonth__head"
-                      aria-label={`${f.calendar.monthName(m + 1)}${has ? ` ${v}%` : ""}`}
-                      onClick={() => {
-                        setViewState("month");
-                        setAnchor(m0);
-                        setDir(0);
-                        setSwap((s) => s + 1);
-                      }}
+                      aria-label={label}
+                      onClick={openMonth}
                     >
                       {f.calendar.monthName(m + 1)}
                     </button>
@@ -533,21 +735,12 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                             aria-pressed={isS}
                             onClick={() => clickDay(d)}
                           >
-                            <span
-                              style={{
-                                height: rec ? Math.max(4, Math.round(dv * 0.28)) : 2,
-                                background: isS ? "var(--f-now, var(--f-accent))" : rec ? INK_PROGRESS : envelope(PROGRESS, "var(--f-line2)"),
-                                opacity: isS || !rec ? 1 : 0.35 + dv / 150,
-                                transitionDelay: `${di * 6}ms`
-                              }}
-                            />
+                            <span style={yearTick(rec, dv, isS, di)} />
                           </button>
                         );
                       })}
                     </div>
-                    <span className="f-num f-ymonth__v" style={{ color: has ? (isCur ? "var(--f-text)" : "var(--f-muted)") : "var(--f-line2)" }}>
-                      {has ? `${v}%` : "—"}
-                    </span>
+                    {total}
                   </div>
                 );
               })}
@@ -594,111 +787,48 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
         </div>
 
         <aside className="f-calendar__aside" aria-label={sumLabel}>
-          <section className="f-csum f-inkzone">
-            <div className="f-csum__head">
-              <span className="f-eyebrow">{sumLabel}</span>
-              <span className="f-small f-muted">{rangeText}</span>
-            </div>
-            <div className="f-num f-csum__big" role="img" aria-label={`${sumLabel} ${val(S)}%`}>
-              <Odometer value={val(S)} digits={1} />
-              <span className="f-csum__pct">%</span>
-              {S.taskCount || prevStats.taskCount ? (
-                <span className="f-csum__delta" style={{ color: delta < 0 ? "var(--f-accent)" : "var(--f-muted)" }}>
-                  {f.calendar.vsLast[view]} {delta >= 0 ? "+" : "−"}
-                  {Math.abs(delta)}
-                  {f.calendar.pt}
-                </span>
-              ) : null}
-            </div>
-            <div className="f-csum__stats">
-              {[S.taskCount, S.doneCount, S.outputCount, S.blockedCount].map((v, i) => (
-                <div key={i}>
-                  <span className="f-small f-muted">{f.calendar.stats[i]}</span>
-                  <span className="f-num f-csum__v" style={{ color: i === 3 && v > 0 ? "var(--f-accent)" : v > 0 ? STAT_TINTS[i] : undefined }}>
-                    <Odometer value={v} digits={1} />
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="f-csum__lines">
-              <div>
-                <span className="f-muted">{f.calendar.activeDays}</span>
-                <span>
-                  <span className="f-num">
-                    <Odometer value={activeDays.length} digits={1} />
-                  </span>
-                  <span className="f-muted"> {f.calendar.days(activeDays.length)}</span>
-                </span>
+          {roomy ? (
+            <section className="f-csum f-inkzone">
+              <div className="f-csum__head">
+                <span className="f-eyebrow">{sumLabel}</span>
+                <span className="f-small f-muted">{rangeText}</span>
               </div>
-              <div>
-                <span className="f-muted">{f.calendar.best}</span>
-                <span>
-                  {best ? (
-                    <>
-                      <span className="f-num">{best.v}</span>
-                      <span className="f-muted">% · {best.label}</span>
-                    </>
-                  ) : (
-                    <span className="f-muted">—</span>
-                  )}
-                </span>
+              <div className="f-num f-csum__big" role="img" aria-label={`${sumLabel} ${val(S)}%`}>
+                <Odometer value={val(S)} digits={1} />
+                <span className="f-csum__pct">%</span>
+                {change}
               </div>
-              <div>
-                <span className="f-muted">{f.calendar.streak}</span>
-                <span>
-                  <span className="f-num">
-                    <Odometer value={streak.cur} digits={1} />
-                  </span>
-                  <span className="f-muted">
-                    {" "}
-                    {f.calendar.days(streak.cur)} · {lang === "zh" ? "最长" : "best"} {streak.longest}
-                  </span>
-                </span>
-              </div>
-            </div>
-            <div className="f-csum__mix">
-              <span className="f-small f-muted">{f.calendar.mix}</span>
-              <div className="f-mix__bar">
-                {mix.map((band, i) => (
-                  <span
-                    key={band.importance}
-                    style={{ flexGrow: S.taskCount ? band.taskCount : 0, background: IMP_COLORS[i] }}
-                  />
-                ))}
-              </div>
-              <div className="f-csum__mixkeys">
-                {mix.map((band, i) => (
-                  <span key={band.importance}>
-                    <span className="f-mark" style={{ width: 7, height: 7, background: IMP_COLORS[i] }} />
-                    {f.imp[band.importance as TaskImportance]}
-                    <span className="f-num f-text">{band.taskCount}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-            {focus.length ? (
-              <div className="f-csum__projs">
-                <span className="f-small f-muted">{f.calendar.projects}</span>
-                {focus.map((row) => (
-                  <div key={row.id} className="f-csum__proj">
-                    <span className="f-csum__pname">
-                      <Mark kind={row.id === "none" ? "none" : marks.get(row.id) ?? "ink"} />
-                      <span className="f-ellipsis">{row.name}</span>
+              <div className="f-csum__stats">
+                {stats.map((s) => (
+                  <div key={s.label}>
+                    <span className="f-small f-muted">{s.label}</span>
+                    <span className="f-num f-csum__v" style={{ color: s.color }}>
+                      <Odometer value={s.value} digits={1} />
                     </span>
-                    <span className="f-csum__track">
-                      <span
-                        style={{
-                          width: `${Math.round(row.weightShare)}%`,
-                          background: hue(row.id === "none" ? "slate" : markHue(marks.get(row.id) ?? "ink") ?? PROGRESS, "var(--f-ink)")
-                        }}
-                      />
-                    </span>
-                    <span className="f-num f-small">{Math.round(row.weightShare)}%</span>
                   </div>
                 ))}
               </div>
-            ) : null}
-          </section>
+              {details}
+            </section>
+          ) : (
+            <div className="f-csum-slot">
+              <Brief
+                name="calendar"
+                folded
+                value={val(S)}
+                label={sumLabel}
+                valueLabel={`${sumLabel} ${val(S)}%`}
+                verdict={null}
+                aside={change}
+                stats={stats}
+                ruler={
+                  <Ruler value={val(S)} contrib={[]} preview={null} liftChunk={-1} focusChunk={-1} hover={null} onHover={noHover} ariaLabel={`${sumLabel} ${val(S)}%`} />
+                }
+              >
+                {details}
+              </Brief>
+            </div>
+          )}
 
           <section className="f-cday" aria-label={md(sel)}>
             <div className="f-cday__head" key={`h${dswap}`}>
@@ -730,6 +860,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
                           <span className="f-ellipsis">{nameOf(task)}</span>
                         </span>
                       </span>
+                      {roomy ? null : <DayNote task={task} f={f} />}
                     </span>
                     <span className="f-cday__pct">
                       <MiniCells pct={pct} />

@@ -28,8 +28,12 @@ function iconColor(el: HTMLElement, id: TabId): string {
   if (chroma <= 0 || !h) return base;
   const b = rgbOf(base);
   const tint = rgbOf(cs.getPropertyValue(`--f-h-${h}`));
-  if (!b || !tint) return base;
+  if (!tint) return base;
   const k = Math.min(1, chroma);
+  // At full strength the hue is the whole answer. The text's own colour must
+  // not be asked for: while it fades to its new state the browser reports it
+  // as oklab(), which is not read here, and the icon went black meanwhile.
+  if (k === 1 || !b) return `rgb(${tint.map(Math.round).join(", ")})`;
   return `rgb(${b.map((v, i) => Math.round(v + (tint[i] - v) * k)).join(", ")})`;
 }
 

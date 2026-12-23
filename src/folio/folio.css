@@ -417,6 +417,7 @@ html[data-skin="folio"] .f-app--phone .f-page.page-content { gap: 14px; }
 .f-app--phone .f-head .f-flex { display: none; }
 .f-app--phone .f-head .f-eyebrow { flex-wrap: nowrap; overflow: hidden; font-size: 12.5px; line-height: 17px; letter-spacing: .02em; white-space: nowrap; }
 .f-app--phone :is(.f-h1, .f-date-title) { font-size: 22px; line-height: 27px; letter-spacing: -.01em; }
+.f-app--phone .f-date-title__word { margin-right: 6px; }
 .f-app--phone .f-pdetail__name { flex: 1; font-size: 20px; line-height: 24px; letter-spacing: -.01em; }
 .f-app--phone .f-head__add { height: 40px; }
 /* Its word goes before the title is squeezed. */

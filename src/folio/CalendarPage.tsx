@@ -814,7 +814,7 @@ export function FolioCalendar(props: TaskPageProps & { onOpenDay: (date: string)
             <div className="f-csum-slot">
               <Brief
                 name="calendar"
-                folded
+                split
                 value={val(S)}
                 label={sumLabel}
                 valueLabel={`${sumLabel} ${val(S)}%`}

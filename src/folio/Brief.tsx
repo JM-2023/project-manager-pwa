@@ -37,9 +37,10 @@ const opened = new Set<string>();
 
 /**
  * A page's summary where room is short (a phone, a narrow window). What the
- * page is for stands below it, so it says the least that still answers "how
- * is it going": the number, one sentence, the ruler. The rest waits inside
- * and opens in place; a wide enough card keeps its stats out in the open.
+ * page is for stands below it, so on a phone it says the least that still
+ * answers "how is it going" (the number, one sentence, the ruler) and the
+ * rest waits inside, opening in place. A narrow window has the height for all
+ * of it: nothing folds there (the container rules in folio.css decide).
  */
 export function Brief({
   name,
@@ -51,7 +52,7 @@ export function Brief({
   stats,
   ruler,
   aside,
-  folded,
+  split,
   children
 }: {
   /** Remembers its open state under this. */
@@ -66,8 +67,8 @@ export function Brief({
   ruler: ReactNode;
   /** Something small beside the number (the change since last month). */
   aside?: ReactNode;
-  /** The rest is long: it stays folded away even in a wide card. */
-  folded?: boolean;
+  /** The rest is long: a wide enough card sets it in two columns. */
+  split?: boolean;
   children?: ReactNode;
 }) {
   const { f } = useFolioStrings();
@@ -98,7 +99,7 @@ export function Brief({
   ));
 
   return (
-    <section ref={blockRef} className={`f-brief f-inkzone${open ? " is-open" : ""}${folded ? " is-folded" : ""}`} aria-label={label}>
+    <section ref={blockRef} className={`f-brief f-inkzone${open ? " is-open" : ""}${split ? " is-split" : ""}`} aria-label={label}>
       {/* The whole face answers a tap; the button is its keyboard and its name. */}
       <div className="f-brief__face" onClick={toggle}>
         <div className="f-brief__num f-num" role="img" aria-label={valueLabel}>

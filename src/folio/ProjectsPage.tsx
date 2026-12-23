@@ -544,13 +544,15 @@ export function FolioProjects(props: TaskPageProps & { projectTaskCounts: Readon
           <span key={i} style={{ flexGrow: mixTotal ? n : 0, background: MIX_COLORS[i] }} />
         ))}
       </div>
-      {sum.mix.map((n, i) => (
-        <span key={i} className="f-mix__key">
-          <span className="f-mark" style={{ width: 8, height: 8, background: MIX_COLORS[i] }} />
-          {f.imp[(i + 1) as TaskImportance]}
-          <span className="f-num f-text">{n}</span>
-        </span>
-      ))}
+      <span className="f-mix__keys">
+        {sum.mix.map((n, i) => (
+          <span key={i} className="f-mix__key">
+            <span className="f-mark" style={{ width: 8, height: 8, background: MIX_COLORS[i] }} />
+            {f.imp[(i + 1) as TaskImportance]}
+            <span className="f-num f-text">{n}</span>
+          </span>
+        ))}
+      </span>
     </div>
   );
   const taskSection = (

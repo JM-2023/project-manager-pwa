@@ -716,8 +716,8 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
 @container fband (max-width: 860px) { .f-band__week { display: none; } }
 
 /* The same summary where room is short (Brief.tsx): the number and one
-   sentence over the ruler, the rest folded away under them on the app's one
-   disclosure spring. The sentence always holds two lines, so a new one never
+   sentence over the ruler. On a phone the rest is folded away under them, on
+   the app's one disclosure spring. The sentence always holds two lines, so a new one never
    moves the list below. */
 .f-brief { --disclose: 0; --f-rs: .56; position: relative; min-width: 0; container: fbrief / inline-size; border-radius: 12px; }
 .f-brief.is-open { --disclose: 1; }
@@ -751,24 +751,36 @@ button.f-status:hover { background: var(--f-psunken, var(--f-sunken)); }
 .f-brief.is-open > .f-brief__more { height: auto; overflow: visible; visibility: visible; }
 .f-brief__in { display: flex; flex-direction: column; gap: 14px; padding: 4px 18px 16px; opacity: clamp(0, (var(--disclose) - .12) * 1.6, 1); }
 .f-brief__in .f-mix { padding-top: 0; }
-/* In a narrow card the label, the bar and its key each take a line of their own. */
-@container fbrief (max-width: 739px) {
+.f-brief__foot { margin: 0; font-size: 12px; line-height: 18px; color: var(--f-muted); }
+/* On a phone the label, the bar and its key each take a line of their own. */
+@container fbrief (max-width: 559px) {
   .f-brief__in .f-mix { gap: 8px 14px; }
+  .f-brief__in .f-mix__keys { gap: 6px 14px; }
   .f-brief__in .f-mix > :is(:first-child, .f-mix__bar) { flex: 1 0 100%; }
 }
-.f-brief__foot { margin: 0; font-size: 12px; line-height: 18px; color: var(--f-muted); }
+/* Only a phone has to fold it. In a narrow window all of it is simply there:
+   the stats stand beside the sentence, the rest runs on under the ruler. */
+@container fbrief (min-width: 560px) {
+  .f-brief__face { grid-template: "num say stats" auto "ruler ruler ruler" auto / auto minmax(0, 1fr) auto; gap: 8px 18px; padding: 16px 22px 10px; cursor: default; }
+  .f-brief__num { font-size: 50px; }
+  .f-brief__pct { font-size: 20px; margin-top: 9px; }
+  .f-brief__stats--out { display: grid; grid-auto-columns: auto; gap: 18px; }
+  .f-brief :is(.f-brief__stats--in, .f-brief__chev, .f-brief__toggle) { display: none; }
+  .f-brief .f-brief__more { height: auto !important; overflow: visible !important; visibility: visible !important; }
+  .f-brief .f-brief__in { gap: 8px; padding: 0 22px 16px; opacity: 1; }
+  /* A long rest (the calendar's) takes two columns instead of one tall one. */
+  .f-brief.is-split .f-brief__in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 8px 36px; }
+  .f-brief .f-csum__lines { padding: 0; margin: -6px 0; }
+  .f-brief .f-csum__projs { grid-area: 1 / 2 / span 2; }
+  .f-brief:lang(en) .f-csum__mixkeys { display: grid; grid-template-columns: repeat(2, max-content); justify-content: start; gap: 4px 24px; }
+  .f-brief .f-csum__mix:last-child { grid-area: 1 / 2; }
+}
 @container fbrief (min-width: 740px) {
-  .f-brief__face { grid-template: "num say stats chev" auto "ruler ruler ruler ruler" auto / auto minmax(0, 1fr) auto auto; gap: 10px 28px; padding: 18px 24px 16px; }
+  .f-brief__face { gap: 10px 28px; padding: 18px 24px 12px; }
   .f-brief__num { font-size: 60px; }
   .f-brief__pct { font-size: 22px; margin-top: 11px; }
-  .f-brief__stats--out { display: grid; grid-auto-columns: minmax(52px, auto); gap: 24px; }
-  .f-brief__stats--in { display: none; }
-  .f-brief__in { padding: 2px 24px 18px; }
-  /* Room for all of it: a short rest is simply there. */
-  .f-brief:not(.is-folded) .f-brief__face { cursor: default; padding-bottom: 12px; }
-  .f-brief:not(.is-folded) :is(.f-brief__chev, .f-brief__toggle) { display: none; }
-  .f-brief:not(.is-folded) .f-brief__more { height: auto !important; overflow: visible !important; visibility: visible !important; }
-  .f-brief:not(.is-folded) .f-brief__in { opacity: 1; }
+  .f-brief__stats--out { grid-auto-columns: minmax(52px, auto); gap: 24px; }
+  .f-brief .f-brief__in { padding: 2px 24px 18px; }
 }
 
 .f-ruler { position: relative; margin: 4px -8px 0; padding: 6px 8px 0; touch-action: pan-y; }
@@ -1117,6 +1129,8 @@ input.f-pdetail__name:focus { box-shadow: 0 1.5px 0 var(--f-ink); }
 .f-mix__bar { flex: 1 1 120px; display: flex; gap: 2px; height: 8px; border-radius: 2px; background: var(--f-psunken, var(--f-sunken)); }
 .f-csum__mix .f-mix__bar { flex: none; }
 .f-mix__bar > span { flex: 0 1 0; min-width: 0; border-radius: 2px; transition: flex-grow var(--f-slow) var(--f-settle); }
+/* The key moves to the next line as one piece, or not at all. */
+.f-mix__keys { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .f-mix__key { display: inline-flex; align-items: center; gap: 6px; }
 .f-otable { margin-inline: calc(-1 * var(--f-hang)); container: otable / inline-size; }
 .f-orow { display: grid; grid-template-columns: minmax(0, 1.5fr) 56px 56px 64px 56px 80px minmax(208px, 230px); column-gap: 12px; align-items: center; width: 100%; min-height: 56px; padding: 0 var(--f-hang); box-sizing: border-box; border-radius: 12px; text-align: left; font-size: 13.5px; }

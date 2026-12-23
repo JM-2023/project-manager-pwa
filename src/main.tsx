@@ -2,12 +2,11 @@ import "./lib/motionPref";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
-import { initBackground } from "./lib/background";
 import { I18nProvider } from "./lib/i18n";
-import { initMeterStyle } from "./lib/meterStyle";
 import { installGlobalTrace } from "./lib/syncTrace";
 import "./styles/app.css";
 import "./folio/folio.css";
+import "./folio/glass.css";
 
 const PRELOAD_RELOAD_KEY = "project-manager:last-preload-reload";
 const PRELOAD_RELOAD_COOLDOWN_MS = 10_000;
@@ -33,10 +32,6 @@ window.addEventListener("vite:preloadError", (event) => {
   window.location.reload();
 });
 
-// Re-assert the meter material and ground in case the boot script was
-// skipped (e.g. a stale service-worker HTML without it).
-initMeterStyle();
-initBackground();
 installGlobalTrace();
 
 // The ink reveal is a one-time welcome, not a reload animation. Persist the

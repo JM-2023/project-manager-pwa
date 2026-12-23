@@ -252,24 +252,26 @@ export function GroupedTaskList({
             <span className="f-group__label">{group.label}</span>
             {group.sub ? <span>{group.sub}</span> : null}
           </div>
-          {group.tasks.map((task) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              ctx={ctx}
-              expanded={controller.expandedId === task.id}
-              hovered={hoverId === task.id}
-              flashToken={flash?.get(task.id)}
-              onToggleExpand={controller.toggleExpand}
-              onCollapse={controller.collapse}
-              onFocusRow={controller.focusRow}
-              rowRef={controller.rowRef}
-              menuOpen={controller.menu?.id === task.id}
-              menuKind={controller.menu?.id === task.id ? controller.menu.kind : undefined}
-              menuAnchor={controller.menu?.id === task.id ? controller.menu.anchor : undefined}
-              onMenu={controller.onMenu}
-            />
-          ))}
+          <div className="f-group__rows">
+            {group.tasks.map((task) => (
+              <TaskRow
+                key={task.id}
+                task={task}
+                ctx={ctx}
+                expanded={controller.expandedId === task.id}
+                hovered={hoverId === task.id}
+                flashToken={flash?.get(task.id)}
+                onToggleExpand={controller.toggleExpand}
+                onCollapse={controller.collapse}
+                onFocusRow={controller.focusRow}
+                rowRef={controller.rowRef}
+                menuOpen={controller.menu?.id === task.id}
+                menuKind={controller.menu?.id === task.id ? controller.menu.kind : undefined}
+                menuAnchor={controller.menu?.id === task.id ? controller.menu.anchor : undefined}
+                onMenu={controller.onMenu}
+              />
+            ))}
+          </div>
         </div>
       ))}
       {footer}

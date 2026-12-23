@@ -1,4 +1,3 @@
-import { KeyRound } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { changePassword, login } from "../lib/api";
 import { useI18n, type Messages } from "../lib/i18n";
@@ -126,7 +125,6 @@ export function ChangePasscode({ onClose, closing, onExited }: ChangePasscodePro
       }}
     >
       <PasscodePad
-        icon={<KeyRound size={26} aria-hidden="true" />}
         title={copy.title}
         subtitle={subtitle}
         error={error}

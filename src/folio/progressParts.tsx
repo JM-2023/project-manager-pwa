@@ -2,7 +2,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import type { TaskImportance, TaskProgress } from "../lib/progress";
 import { buildSwatchMap, PROJECT_COLORS } from "../lib/projectColor";
 import type { Project } from "../lib/types";
-import { hue, hueSoft, IMPORTANCE, PROGRESS, PROJECT_HUES, type Hue } from "./hue";
+import { envelope, hue, hueSoft, outline, IMPORTANCE, PROGRESS, PROJECT_HUES, type Hue } from "./hue";
 import { useFolioStrings } from "./strings";
 
 /* ---------- a progress change, shared by the ring and the cells ---------- */
@@ -80,7 +80,7 @@ export function Ring({
           key={i}
           d={d}
           style={{
-            stroke: pct >= (i + 1) * 25 ? hue(PROGRESS, "var(--f-ink)") : "var(--f-line2)",
+            stroke: pct >= (i + 1) * 25 ? hue(PROGRESS, "var(--f-ink)") : envelope(PROGRESS, "var(--f-line2)"),
             transition: `stroke 200ms ${cellDelay(i + 1, change)}ms`
           }}
         />
@@ -122,6 +122,9 @@ export function Ring({
 }
 
 /* ---------- the four cells ---------- */
+
+/** A cell's corner: square-ish in Spectrum, round in Soft Glass. */
+const CELL_R = "var(--f-r-cell, 2px)";
 
 export function Cells({
   pct,
@@ -175,13 +178,13 @@ export function Cells({
         const full = hue(PROGRESS, "var(--f-ink)");
         const leaving = hueSoft(PROGRESS, 30, "var(--f-cellClear)");
         const coming = hueSoft(PROGRESS, 55, "var(--f-cellFill)");
-        const bg = now && next ? full : now ? leaving : next ? coming : "transparent";
-        const ring = now && next ? full : now ? leaving : next ? coming : "var(--f-line2)";
+        const bg = now && next ? full : now ? leaving : next ? coming : envelope(PROGRESS, "transparent");
+        const ring = now && next ? full : now ? leaving : next ? coming : outline("var(--f-line2)");
         const target = (pct === j * 25 ? (j - 1) * 25 : j * 25) as TaskProgress;
         const delay = cellDelay(j, change);
         const style: CSSProperties = {
           margin: done ? "0" : "0 2px",
-          borderRadius: done ? (j === 1 ? "2px 0 0 2px" : j === 4 ? "0 2px 2px 0" : "0") : "2px",
+          borderRadius: done ? (j === 1 ? `${CELL_R} 0 0 ${CELL_R}` : j === 4 ? `0 ${CELL_R} ${CELL_R} 0` : "0") : CELL_R,
           background: bg,
           boxShadow: `inset 0 0 0 1.25px ${ring}`,
           animation: cellChanged(j, change) ? `f-cell${up ? "Up" : "Down"}${parity} 420ms cubic-bezier(.2,.8,.2,1) ${delay}ms both` : "none",
@@ -227,8 +230,8 @@ export function MiniCells({ pct, w = 14, h = 6 }: { pct: number; w?: number; h?:
             style={{
               width: w,
               height: h,
-              background: on ? hue(PROGRESS, "var(--f-ink)") : "transparent",
-              boxShadow: `inset 0 0 0 1px ${on ? hue(PROGRESS, "var(--f-ink)") : "var(--f-line2)"}`
+              background: on ? hue(PROGRESS, "var(--f-ink)") : envelope(PROGRESS, "transparent"),
+              boxShadow: `inset 0 0 0 1px ${on ? hue(PROGRESS, "var(--f-ink)") : outline("var(--f-line2)")}`
             }}
           />
         );
@@ -249,7 +252,7 @@ export function ImpBars({ imp, token }: { imp: TaskImportance; token?: number })
           key={i}
           style={{
             height: [4.5, 7, 10][i - 1],
-            background: i <= n ? hue(IMPORTANCE[imp], "var(--f-ink)") : "var(--f-line2)",
+            background: i <= n ? hue(IMPORTANCE[imp], "var(--f-ink)") : envelope(IMPORTANCE[imp], "var(--f-line2)"),
             animation: token && i <= n ? `f-barRise${parity} 420ms cubic-bezier(.3,1.3,.5,1) ${(i - 1) * 60}ms both` : "none"
           }}
         />
@@ -277,11 +280,7 @@ export function useChangeToken(value: unknown): number {
 
 /* ---------- project marks ---------- */
 
-/**
- * A project's mark: `p<n>` is its swatch's place in the project palette.
- * Ink palettes fold that onto four marks (ink, accent and two mixes); the
- * colourful one gives each of the ten its own hue.
- */
+/** A project's mark: `p<n>` is its swatch's place in the project palette, each with a hue of its own. */
 export type MarkKind = "ink" | "none" | "all" | `p${number}`;
 const CYCLE = ["ink", "accent", "mark2", "mark3"] as const;
 

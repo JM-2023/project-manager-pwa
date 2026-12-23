@@ -14,18 +14,16 @@ function reducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** The part of a scroller the user can see; on a phone the fixed Dock
- * covers the bottom of the window, and Folio's sticky top bar its top. */
+/** The part of a scroller the user can see; on a phone the sticky top bar covers its head. */
 function visibleBand(scroller: Element): { top: number; bottom: number } {
   if (scroller !== document.scrollingElement) {
     const rect = scroller.getBoundingClientRect();
     return { top: rect.top, bottom: rect.bottom };
   }
-  const dock = document.querySelector(".bottom-nav")?.getBoundingClientRect();
   const bar = document.querySelector(".f-topbar")?.getBoundingClientRect();
   return {
     top: bar && bar.top <= 1 && bar.bottom > 0 && bar.bottom < window.innerHeight / 3 ? bar.bottom : 0,
-    bottom: dock && dock.top > window.innerHeight / 2 ? dock.top : window.innerHeight
+    bottom: window.innerHeight
   };
 }
 

@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import { BottomNav } from "./components/BottomNav";
 import { ConfirmHost, requestConfirm } from "./components/ConfirmSheet";
 import { FolioApp } from "./folio/FolioApp";
 import { useSkinRoot } from "./lib/skin";
-import { OfflineBanner } from "./components/OfflineBanner";
 import { useTyping } from "./lib/typing";
-import { UndoToast, type UndoNotice } from "./components/UndoToast";
+import type { UndoNotice } from "./folio/FolioToast";
 import {
   AuthRequiredError,
   bootstrap,
@@ -66,14 +64,8 @@ import { trace } from "./lib/syncTrace";
 import { SnapshotRefresh } from "./lib/snapshotRefresh";
 import { ChangeWatcher, CHANGES_WAIT_SECONDS } from "./lib/changeWatcher";
 import type { ExtraPatch, ImportRow, NextIdea, NextProject, Project, SessionResponse, Task } from "./lib/types";
-import { CalendarPage } from "./pages/CalendarPage";
 import { LoginPage } from "./pages/LoginPage";
-import { NextPage } from "./pages/NextPage";
 import type { TaskPageProps } from "./pages/pageProps";
-import { ProjectsPage } from "./pages/ProjectsPage";
-import { SearchPage } from "./pages/SearchPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { TodayPage } from "./pages/TodayPage";
 import { PROJECT_COLORS } from "./lib/projectColor";
 import { appReducer, initialState, sortedProjects, sortedTasks, type AppAction, type TabId } from "./state/appStore";
 
@@ -202,8 +194,7 @@ interface PendingUndo {
 
 export function App() {
   const { m, lang } = useI18n();
-  // Which skin draws the app; the store, sync and actions below are shared.
-  const skin = useSkinRoot();
+  useSkinRoot();
   const focusedNextIdea = useRef<string | null>(null);
   // At most one action is on offer to take back; offering a new one settles
   // the old. Deleted tasks only leave the view until their undo lapses.
@@ -275,7 +266,7 @@ export function App() {
   }, [state.currentTab, state.authRequired]);
 
   // The current tab tapped again: back to the top, smoothly; already there,
-  // back to the page's own start (Today to today, Search to its field).
+  // Today goes back to today.
   const reselectTab = useCallback((tab: TabId) => {
     if (window.scrollY > 2) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -283,7 +274,6 @@ export function App() {
       return;
     }
     if (tab === "today") commit({ type: "setSelectedDate", payload: null });
-    if (tab === "search") document.querySelector<HTMLInputElement>(".search-field input, .f-fbox__in")?.focus({ preventScroll: true });
   }, [commit]);
 
   const clientId = useMemo(() => getOrCreateClientId(), []);
@@ -1243,73 +1233,36 @@ export function App() {
     return <LoginPage onLogin={handleLogin} onSetup={handleSetup} />;
   }
 
-  if (skin === "folio") {
-    return (
-      <>
-        <FolioApp
-          tab={state.currentTab}
-          onNav={navigate}
-          rememberedScroll={(tab) => scrollMemory.current[tab] ?? 0}
-          pageProps={pageProps}
-          selectedDate={state.selectedDate}
-          onDateChange={selectDate}
-          onOpenDay={openDay}
-          projectTaskCounts={projectTaskCounts}
-          initialIdeaId={focusedNextIdea.current}
-          onOpenIdea={openIdea}
-          settings={settingsProps}
-          undoNotice={undoNotice}
-          typing={typing}
-          onUndo={takeBackUndo}
-          onExpireUndo={expireUndo}
-          offerUndo={offerUndo}
-          purgeTask={purgeTask}
-          status={{
-            online: state.online,
-            pendingCount: state.pendingCount,
-            syncStatus: state.syncStatus,
-            error: state.error,
-            conflicts: state.conflicts.length
-          }}
-          onSync={syncNow}
-        />
-        <ConfirmHost />
-      </>
-    );
-  }
-
   return (
-    <div className="app-shell">
-      {state.currentTab === "today" ? <TodayPage {...pageProps} selectedDate={state.selectedDate} onDateChange={selectDate} /> : null}
-      {state.currentTab === "calendar" ? (
-        <CalendarPage
-          {...pageProps}
-          initialDate={state.selectedDate}
-          onOpenDay={openDay}
-        />
-      ) : null}
-      {state.currentTab === "projects" ? <ProjectsPage {...pageProps} projectTaskCounts={projectTaskCounts} /> : null}
-      {state.currentTab === "next" ? <NextPage {...pageProps} initialIdeaId={focusedNextIdea.current} /> : null}
-      {state.currentTab === "search" ? <SearchPage {...pageProps} onOpenIdea={openIdea} /> : null}
-      {state.currentTab === "settings" ? (
-        <SettingsPage {...settingsProps} />
-      ) : null}
-      <UndoToast notice={undoNotice} hidden={typing} onUndo={takeBackUndo} onExpire={expireUndo} />
-      {/* The same slot above the Dock; the undo bar has it first. */}
-      <OfflineBanner
-        online={state.online}
-        pendingCount={state.pendingCount}
-        syncStatus={state.syncStatus}
-        error={state.error}
-        held={undoNotice !== null || typing}
+    <>
+      <FolioApp
+        tab={state.currentTab}
+        onNav={navigate}
+        rememberedScroll={(tab) => scrollMemory.current[tab] ?? 0}
+        pageProps={pageProps}
+        selectedDate={state.selectedDate}
+        onDateChange={selectDate}
+        onOpenDay={openDay}
+        projectTaskCounts={projectTaskCounts}
+        initialIdeaId={focusedNextIdea.current}
+        onOpenIdea={openIdea}
+        settings={settingsProps}
+        undoNotice={undoNotice}
+        typing={typing}
+        onUndo={takeBackUndo}
+        onExpireUndo={expireUndo}
+        offerUndo={offerUndo}
+        purgeTask={purgeTask}
+        status={{
+          online: state.online,
+          pendingCount: state.pendingCount,
+          syncStatus: state.syncStatus,
+          error: state.error,
+          conflicts: state.conflicts.length
+        }}
         onSync={syncNow}
-        onOpenSettings={() => switchTab("settings")}
       />
       <ConfirmHost />
-      <BottomNav
-        current={state.currentTab}
-        onChange={(tab) => navigate(tab)}
-      />
-    </div>
+    </>
   );
 }

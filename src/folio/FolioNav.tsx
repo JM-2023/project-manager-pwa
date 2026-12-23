@@ -15,10 +15,9 @@ function rgbOf(v: string): number[] | null {
 }
 
 /**
- * An icon's colour: its item's text colour, and in the colourful palette its
- * page's hue (the pill under the current page is a tint of the same hue).
- * Mixed here because the canvas takes one plain colour; `--f-chroma`
- * glides, so this does too.
+ * An icon's colour: its page's hue (the pill under the current page is a
+ * tint of the same hue), or its item's text colour where there is none.
+ * Mixed here because the canvas takes one plain colour.
  */
 function iconColor(el: HTMLElement, id: TabId): string {
   const cs = getComputedStyle(el);
@@ -208,8 +207,10 @@ const DRAW: Record<TabId, Draw> = {
 
 /* ---------- the pill: two ends, two springs ----------
  * The leading end (k 420, c 33.6) runs ahead; the trailing end (k 350,
- * c 30) follows 40 ms later, so the pill stretches toward the new tab and
- * snaps back to size as it lands. */
+ * c 30) follows 40 ms later, so the pill stretches toward the new tab
+ * (about 2.6 times its length across four tabs, and thinner for it),
+ * overshoots by some 2px, squashes and settles in about 0.45 s. A new pick
+ * mid-slide springs on from wherever the two ends are. */
 
 interface Spring {
   x: number;
@@ -299,13 +300,12 @@ export function FolioNav({
   enter?: boolean;
 }) {
   const { f } = useFolioStrings();
-  const pitch = variant === "side" ? 48 : 52;
   const itemH = variant === "side" ? 44 : 48;
   const pillRef = useRef<HTMLSpanElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   const engine = useRef<{ pill: Pill; icons: Map<TabId, IconState>; raf: number; busy: number; last: number } | null>(null);
   if (!engine.current) {
-    engine.current = { pill: new Pill(pitch, itemH, 0), icons: new Map(), raf: 0, busy: 0, last: 0 };
+    engine.current = { pill: new Pill(itemH + 4, itemH, 0), icons: new Map(), raf: 0, busy: 0, last: 0 };
   }
   const eng = engine.current;
   const index = Math.max(0, NAV_TABS.indexOf(current));
@@ -411,7 +411,7 @@ export function FolioNav({
     return () => ro.disconnect();
   }, [eng]);
 
-  // Colours change with the palette or theme: repaint the icons while the page glides.
+  // Colours change with the skin or theme: repaint the icons while the page glides.
   useEffect(() => {
     const observer = new MutationObserver(() => kick(900));
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-theme", "class"] });
@@ -426,6 +426,15 @@ export function FolioNav({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** The icon's own gesture. A mouse plays it on hover; a finger, which has no hover, as it picks the tab. */
+  function gesture(id: TabId) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const r = icon(id);
+    r.t0 = performance.now();
+    r.pulse = 0;
+    kick();
+  }
 
   return (
     <nav
@@ -450,7 +459,10 @@ export function FolioNav({
                 ? { height: itemH, transitionDelay: enter ? `0ms, ${90 + i * 30}ms, ${90 + i * 30}ms` : "0ms" }
                 : { height: itemH }
             }
-            onClick={() => onPick(id)}
+            onClick={() => {
+              if (variant === "drawer") gesture(id);
+              onPick(id);
+            }}
             onPointerEnter={(event) => {
               if (event.pointerType !== "mouse") return;
               r.hT = 1;

@@ -13,13 +13,14 @@ import { Icon } from "./Icon";
 import { flyCard } from "./motion";
 import { Odometer } from "./Odometer";
 import { Stable } from "./Stable";
-import { hue, IMPORTANCE, OUTPUT, PROGRESS, type Hue } from "./hue";
+import { envelope, hue, IMPORTANCE, OUTPUT, PROGRESS, type Hue } from "./hue";
 import { ImpBars, Mark, markHue } from "./progressParts";
 import { Ruler, TickStrip, ownerOf, type Contribution } from "./Ruler";
 import { useFolioStrings } from "./strings";
 import { TaskList, useRowController } from "./TaskList";
 import { copyInput, progressChanges, shiftedDay } from "./taskOps";
 import { useProjectLookup, type RowContext } from "./TaskRow";
+import { taskVerdict, Verdict } from "./Verdict";
 
 export function isoWeek(date: string): number {
   const [y, m, d] = date.split("-").map(Number);
@@ -505,6 +506,8 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
               <span className="f-band__pct">%</span>
             </div>
             <div className="f-band__stats">
+              {/* A day still to come has nothing to sum up yet. */}
+              <Verdict text={viewDate > today ? null : taskVerdict(dayTasks, f, f.untitled)} />
               {[
                 { label: f.today.core, v: sum.corePercent, unit: "%", d: 200, n: 1 },
                 { label: f.today.output, v: sum.outputCount, unit: "", d: 240, n: 1, tint: sum.outputCount ? hue(OUTPUT, "var(--f-onInk)", true) : undefined },
@@ -549,7 +552,7 @@ export function FolioToday(props: TaskPageProps & { selectedDate: string | null;
                             <span
                               key={j}
                               style={{
-                                background: j < lit ? (w.on ? hue(PROGRESS, "var(--f-onInk)", true) : "var(--f-cellFill)") : "var(--f-tickOff)",
+                                background: j < lit ? (w.on ? hue(PROGRESS, "var(--f-onInk)", true) : "var(--f-cellFill)") : envelope(PROGRESS, "var(--f-tickOff)", true),
                                 transitionDelay: w.on ? `${j * 18}ms` : "0ms"
                               }}
                             />
